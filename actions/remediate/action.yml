@@ -1,0 +1,193 @@
+name: 'Nox Remediate'
+description: 'Scan with Nox, propose deterministic dependency upgrades, and open a pull request.'
+
+branding:
+  icon: 'git-pull-request'
+  color: 'purple'
+
+inputs:
+  path:
+    description: 'Directory to scan'
+    required: false
+    default: '.'
+  version:
+    description: 'Nox version to install (e.g., 0.5.0 or latest)'
+    required: false
+    default: 'latest'
+  include-major:
+    description: 'Apply upgrades that cross a major-version boundary'
+    required: false
+    default: 'false'
+  manifest-root:
+    description: 'Directory containing the project manifest (go.mod, package.json, etc.)'
+    required: false
+    default: '.'
+  apply:
+    description: 'Apply remediation changes; when false, only the dry-run plan is produced'
+    required: false
+    default: 'true'
+  open-pr:
+    description: 'Open a pull request with the resulting changes (no-op when no changes)'
+    required: false
+    default: 'true'
+  pr-branch-prefix:
+    description: 'Branch prefix for the remediation PR'
+    required: false
+    default: 'nox/remediation'
+  pr-title:
+    description: 'Pull-request title'
+    required: false
+    default: 'security(deps): apply Nox remediation upgrades'
+  pr-labels:
+    description: 'Comma-separated PR labels'
+    required: false
+    default: 'security,dependencies,nox-remediation'
+  pr-base:
+    description: 'Base branch for the pull request'
+    required: false
+    default: ''
+  verify-cmd:
+    description: 'Optional shell command to run after applying upgrades (e.g. "go test ./...")'
+    required: false
+    default: ''
+  scan-format:
+    description: 'Scan output format(s) for findings.json generation'
+    required: false
+    default: 'json'
+  scan-output:
+    description: 'Scan output directory'
+    required: false
+    default: 'nox-out'
+  upgrade-actions:
+    description: >-
+      Also upgrade GitHub Action pins in .github/workflows to their latest
+      release, SHA-pinned. Off by default: enabling it widens what the action
+      rewrites, and a consumer upgrading this action should not silently gain
+      commits to their workflow files.
+    required: false
+    default: 'false'
+  findings-file:
+    description: 'Plan from this findings.json instead of the one the scan above writes. `nox advisories --prepare-findings` writes the file holding only the newly disclosed advisories its policy decided to fix.'
+    required: false
+    default: ''
+  github-token:
+    description: 'Token used to create the pull request (defaults to GITHUB_TOKEN)'
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  has-updates:
+    description: '"true" when at least one eligible upgrade was found'
+    value: ${{ steps.plan.outputs.has-updates }}
+  plan-file:
+    description: 'Path to the dry-run remediation plan (always present)'
+    value: ${{ steps.plan.outputs.plan-file }}
+  pr-url:
+    description: 'URL of the opened pull request, if any'
+    value: ${{ steps.pr.outputs.pull-request-url }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Install Nox
+      # Pinned by commit SHA, not the floating @v1 tag: IAC-013 is nox's own
+      # rule, and an action that remediates supply-chain risk must not itself
+      # consume a mutable ref.
+      uses: nox-hq/nox@2161a915a082b65d3bb65a0d26b37c638f6a71f6 # v1.70.0
+      with:
+        path: ${{ inputs.path }}
+        format: ${{ inputs.scan-format }}
+        output: ${{ inputs.scan-output }}
+        version: ${{ inputs.version }}
+        fail-on-findings: 'false'
+
+    - name: Build remediation plan
+      id: plan
+      shell: bash
+      env:
+        INPUT_OUTPUT: ${{ inputs.scan-output }}
+        INPUT_INCLUDE_MAJOR: ${{ inputs.include-major }}
+        INPUT_MANIFEST_ROOT: ${{ inputs.manifest-root }}
+        INPUT_UPGRADE_ACTIONS: ${{ inputs.upgrade-actions }}
+        INPUT_FINDINGS_FILE: ${{ inputs.findings-file }}
+        # `nox fix --actions` resolves each action's latest release through the
+        # GitHub API; without a token it is rate-limited to 60 requests/hour.
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: bash "${{ github.action_path }}/remediate.sh" plan
+
+    - name: Apply remediation
+      if: steps.plan.outputs.has-updates == 'true' && inputs.apply == 'true'
+      shell: bash
+      env:
+        INPUT_OUTPUT: ${{ inputs.scan-output }}
+        INPUT_INCLUDE_MAJOR: ${{ inputs.include-major }}
+        INPUT_MANIFEST_ROOT: ${{ inputs.manifest-root }}
+        INPUT_UPGRADE_ACTIONS: ${{ inputs.upgrade-actions }}
+        INPUT_FINDINGS_FILE: ${{ inputs.findings-file }}
+        # `nox fix --actions` resolves each action's latest release through the
+        # GitHub API; without a token it is rate-limited to 60 requests/hour.
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: bash "${{ github.action_path }}/remediate.sh" apply
+
+    - name: Verify changes
+      if: steps.plan.outputs.has-updates == 'true' && inputs.apply == 'true' && inputs.verify-cmd != ''
+      shell: bash
+      working-directory: ${{ inputs.manifest-root }}
+      run: ${{ inputs.verify-cmd }}
+
+    # actions/checkout persists an Authorization header for later git calls:
+    # v6+ through an includeIf-referenced credentials file, earlier releases
+    # through http.<url>.extraheader. create-pull-request adds its own, and
+    # GitHub rejects a request carrying two with `remote: Duplicate header:
+    # "Authorization"` (HTTP 400) -- so with any default checkout, no pull
+    # request was ever opened. Upgrading create-pull-request does not help
+    # (peter-evans/create-pull-request#4272 reproduces on v8). So the caller's
+    # credentials are set aside for this one step and put back afterwards,
+    # leaving the caller's later git steps exactly as they were.
+    - name: Set aside the checkout's persisted credentials
+      id: creds
+      if: steps.plan.outputs.has-updates == 'true' && inputs.apply == 'true' && inputs.open-pr == 'true'
+      shell: bash
+      run: |
+        stash="${RUNNER_TEMP}/nox-remediate-git-auth"
+        : > "$stash"
+        git config --local --get-regexp '^(includeif\..*|http\..*\.extraheader)$' > "$stash" || true
+        cut -d' ' -f1 "$stash" | sort -u | while read -r key; do
+          git config --local --unset-all "$key"
+        done
+        echo "stash=$stash" >> "$GITHUB_OUTPUT"
+        echo "set aside $(wc -l < "$stash" | tr -d ' ') persisted credential setting(s)"
+
+    - name: Open pull request
+      id: pr
+      if: steps.plan.outputs.has-updates == 'true' && inputs.apply == 'true' && inputs.open-pr == 'true'
+      uses: peter-evans/create-pull-request@15733dbdfeedb4f7fdb73d13c6f5ac83b710fab8 # v8.1.2
+      with:
+        token: ${{ inputs.github-token }}
+        branch: ${{ inputs.pr-branch-prefix }}/${{ github.run_id }}
+        delete-branch: true
+        base: ${{ inputs.pr-base }}
+        title: ${{ inputs.pr-title }}
+        commit-message: 'fix(deps): apply nox remediation upgrades'
+        labels: ${{ inputs.pr-labels }}
+        body-path: ${{ inputs.scan-output }}/pr-body.md
+
+    - name: Restore the checkout's persisted credentials
+      if: always() && steps.creds.outputs.stash != ''
+      shell: bash
+      env:
+        STASH: ${{ steps.creds.outputs.stash }}
+      run: |
+        [ -s "$STASH" ] || exit 0
+        while read -r key value; do
+          git config --local --add "$key" "$value"
+        done < "$STASH"
+        rm -f "$STASH"
+
+    - name: Upload remediation plan
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: nox-remediation-plan
+        path: ${{ inputs.scan-output }}/remediation-plan.txt
+        if-no-files-found: warn

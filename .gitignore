@@ -1,0 +1,73 @@
+# Binary
+/nox
+# Binaries from `go build ./cmd/<name>`, which writes to the working directory.
+# /nox was listed but each new command needed its own line, and one was missed:
+# an 8.9 MB darwin/arm64 binary reached main. Cover them by pattern instead.
+/registry-sync
+/marketplace-build
+
+# GoReleaser
+dist/
+bundled/
+
+# Go
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.local
+
+# Scan output artifacts
+findings.json
+results.sarif
+sbom.cdx.json
+sbom.spdx.json
+ai.inventory.json
+explanations.json
+confirmations.json
+
+# Dynamic exploit validation artifacts
+attack.plan.json
+attack.trace.json
+attack.cases.json
+attack.regress.json
+
+# Coverage
+.cover/
+
+# Claude Code
+.claude/
+
+# Plugin local clones
+plugins/
+
+# Stray badge artifacts (canonical lives at .github/nox-badge.svg)
+cli/.github/
+
+# Relicta
+.relicta/
+
+# Local tool scratch: an MCP server writes SHA-named idempotency markers
+# ("session" / "durable", 7 bytes each) into ./data/cache/ of whatever
+# directory it is launched from. Not produced by nox and not project data.
+/data/cache/
+
+# Python bytecode from the research and audit scripts under docs/ and scripts/.
+__pycache__/

@@ -1,0 +1,47 @@
+# Auto-detect text files and normalize line endings
+* text=auto
+
+# Go source files
+*.go text eol=lf
+*.mod text eol=lf
+*.sum text eol=lf
+
+# Shell scripts
+*.sh text eol=lf
+
+# Config files
+*.yaml text eol=lf
+*.yml text eol=lf
+*.toml text eol=lf
+*.json text eol=lf
+
+# Documentation
+*.md text eol=lf
+
+# Golden test files: compared byte-for-byte, so a CRLF checkout fails them
+*.golden text eol=lf
+*.golden.* text eol=lf
+
+# Authorization fixtures: the guard tests remove multi-line guards by exact
+# string, so a CRLF checkout leaves the guard in place
+core/analyzers/authz/testdata/** text eol=lf
+
+# Proto definitions
+*.proto text eol=lf
+
+# Dockerfile
+Dockerfile text eol=lf
+
+# Windows-specific
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary files
+*.png binary
+*.jpg binary
+*.svg binary
+*.woff binary
+*.woff2 binary
+
+# Key material is byte-exact: the embedded feed key is pinned by hash.
+core/feedkey/*.pem -text

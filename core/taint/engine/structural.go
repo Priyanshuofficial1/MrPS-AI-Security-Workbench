@@ -1,0 +1,2206 @@
+package engine
+
+import (
+	"regexp"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"sync/atomic"
+
+	"github.com/nox-hq/nox/core/lexctx"
+	"github.com/nox-hq/nox/core/taint"
+)
+
+// ExtractUnits parses source content into taint.Units ready for a TaintEngine.
+// It is the substrate the design doc calls for: it turns files into function-
+// scoped, ordered statement lists, consulting only lexctx (never the catalog).
+// filePath and language are attached to every Unit so findings can be located.
+func ExtractUnits(filePath string, lang lexctx.Lang, content []byte) (units []taint.Unit) {
+	// Extraction is a heuristic recognizer over arbitrary source. A defect in
+	// it must cost this file's flows, never the scan: a panic here ran on an
+	// analyzer goroutine and took every other finding down with it (found on
+	// WordPress, where a PHP line's code and raw views had drifted apart).
+	defer func() {
+		if r := recover(); r != nil {
+			units = nil
+			extractPanics.Add(1)
+		}
+	}()
+	drafts := extractUnitsFn(filePath, lang, content)
+	// A sink is named in the catalog by its qualified path, and the recognizers
+	// record a call exactly as written — so `from os import system; system(x)`
+	// matched nothing. Expanding through the file's imports is what lets an
+	// ordinary import idiom be recognised. Additions only; see imports.go.
+	applyImportAliases(drafts, importAliases(lang, content))
+	if lang == lexctx.LangPython {
+		// Mass assignment through **mapping: see mass_assignment.go.
+		applyKwargsSplats(drafts)
+	}
+	if lang == lexctx.LangPython {
+		// XXE: see xxe_python.go.
+		applyXXEParsers(drafts, pythonXXEParsers(content))
+	}
+	if lang == lexctx.LangJava {
+		// Bean copies named by their import: see mass_assignment.go.
+		applyJavaBeanCopies(drafts, content)
+		// Spring MVC "redirect:" view names: see redirect_java.go.
+		applySpringRedirectViews(drafts, content)
+	}
+	if lang == lexctx.LangJavaScript {
+		// XXE through libxmljs's noent option: see xxe_libxmljs.go.
+		applyLibxmljsNoent(drafts, content)
+	}
+	if lang == lexctx.LangPython {
+		// Trust boundary: see trust_boundary_python.go.
+		applySessionStores(drafts, content)
+		// Reflected XSS through a route's return: see xss_python.go.
+		applyFlaskReturns(drafts, content)
+	}
+	units = make([]taint.Unit, 0, len(drafts))
+	for i := range drafts {
+		d := drafts[i]
+		// A named function with no statements is still kept: the interprocedural
+		// pass needs its (possibly empty) summary and parameter list so a call to
+		// it resolves as a known local callee rather than an unknown one. The
+		// module unit (funcName "") with no statements carries nothing, so it is
+		// dropped to avoid an empty analyzable scope.
+		if len(d.stmts) == 0 && d.funcName == "" {
+			continue
+		}
+		stmts := make([]taint.Statement, 0, len(d.stmts))
+		for j := range d.stmts {
+			stmts = append(stmts, toStatement(&d.stmts[j]))
+		}
+		var guards []taint.Guard
+		for j := range d.guards {
+			g := &d.guards[j]
+			guards = append(guards, taint.Guard{
+				Line:  g.line,
+				Calls: append([]string(nil), g.calls...),
+				Reads: append([]string(nil), g.reads...),
+			})
+		}
+		units = append(units, taint.Unit{
+			FilePath: filePath,
+			FuncName: d.funcName,
+			Line:     d.headerLine,
+			Language: lang.String(),
+			Stmts:    stmts,
+			Params:   append([]string(nil), d.params...),
+			Guards:   guards,
+		})
+	}
+	attachHostAllowlists(units, hostAllowlistsFor(lang, content))
+	attachAllowlistSelects(units, allowlistSelects(content))
+	return units
+}
+
+func copyKeywordVars(m map[string][]string) map[string][]string {
+	if m == nil {
+		return nil
+	}
+	out := make(map[string][]string, len(m))
+	for k, v := range m {
+		out[k] = append([]string(nil), v...)
+	}
+	return out
+}
+
+func copyKeywordArgs(m map[string]string) map[string]string {
+	if m == nil {
+		return nil
+	}
+	out := make(map[string]string, len(m))
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
+}
+
+// toStatement converts an internal stmtDraft into the foundation's
+// taint.Statement, copying the argument-shape evidence into taint.SinkArgInfo.
+func toStatement(d *stmtDraft) taint.Statement {
+	st := taint.Statement{
+		Line:         d.line,
+		Assigns:      d.assigns,
+		Conditional:  d.conditional,
+		Calls:        append([]string(nil), d.calls...),
+		Reads:        append([]string(nil), d.reads...),
+		Chains:       append([]string(nil), d.chains...),
+		Returns:      append([]string(nil), d.returns...),
+		IsReturn:     d.isReturn,
+		FieldBinding: d.fieldBinding,
+		Expr:         d.expr,
+		SQLVars:      append([]string(nil), d.sqlVars...),
+	}
+	if len(d.sinkArgs) > 0 {
+		st.SinkArgs = make(map[string]taint.SinkArgInfo, len(d.sinkArgs))
+		for call, a := range d.sinkArgs {
+			st.SinkArgs[call] = taint.SinkArgInfo{
+				TaintedArgVars:        append([]string(nil), a.taintedArgVars...),
+				ArgCount:              a.argCount,
+				ShellTrue:             a.shellTrue,
+				FirstArgTainted:       a.firstArgTainted,
+				FirstArgSQLVars:       append([]string(nil), a.firstArgSQLVars...),
+				ShellProgram:          a.shellProgram,
+				PositionalVars:        copyPositional(a.positionalVars),
+				PositionalArgs:        append([]string(nil), a.positionalArgs...),
+				KeywordVars:           copyKeywordVars(a.keywordVars),
+				KeywordArgs:           copyKeywordArgs(a.keywordArgs),
+				PromptRoles:           copyRoles(a.promptRoles),
+				PromptHasStaticSystem: a.promptStaticSystem,
+			}
+		}
+	}
+	return st
+}
+
+// copyPositional deep-copies a per-slot positional-variable list so the
+// foundation's SinkArgInfo never aliases the extractor's internal slices.
+func copyPositional(src [][]string) [][]string {
+	if len(src) == 0 {
+		return nil
+	}
+	out := make([][]string, len(src))
+	for i := range src {
+		out[i] = append([]string(nil), src[i]...)
+	}
+	return out
+}
+
+// copyRoles copies the prompt-role map so the foundation's SinkArgInfo never
+// aliases the extractor's internal map. nil stays nil (no role structure).
+func copyRoles(src map[string]string) map[string]string {
+	if len(src) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(src))
+	for k, v := range src {
+		out[k] = v
+	}
+	return out
+}
+
+// StructuralEngine is the real intraprocedural taint engine. It replaces the
+// heuristic stub with class-precise sanitization and argument-aware sink gating,
+// while staying deterministic, offline, and pure-Go.
+//
+// WHAT IT DOES (and only this):
+//   - Forward, straight-line dataflow within one Unit (one function body or the
+//     module top level). A variable is tainted when assigned from a catalog
+//     SOURCE, from another tainted variable, or from an expression that reads a
+//     tainted variable (string concat/format all count — any read propagates).
+//   - Taint clears for a variable when it is assigned through a catalog SANITIZER
+//     whose Neutralizes set covers the vuln class of the sink it would reach.
+//     Clearing is tracked PER VULN CLASS: a value html.escaped (XSS-safe) is
+//     still command-injection-tainted, so os.system(escaped) still fires.
+//   - A tainted variable reaching a catalog SINK argument emits a Flow — unless
+//     the sink's argument shape makes it safe: a parameterized cursor.execute
+//     (tainted value only in the params tuple, not the SQL string) and a
+//     subprocess.run/spawn without shell=True and a string command do not fire.
+//
+// LIMITS (honest, and exactly the taint-analysis plugin's territory):
+//   - Intraprocedural only: no cross-function or cross-file flow. A source in one
+//     function and a sink in another are never joined.
+//   - Straight-line + simple reassignment: no control-flow graph, no branch
+//     merging, no loops modeling, no alias analysis, no container-element or
+//     field sensitivity. A taint that only exists on one branch is treated as
+//     always present (conservative — may over-report), and a taint laundered
+//     through an untracked structure (a dict, an object attribute) is lost
+//     (may under-report).
+//   - Best-effort call-name normalization via dotted-suffix matching against the
+//     catalog: framework prefixes and simple import aliases resolve, but a value
+//     renamed through an unrecognized wrapper is missed.
+type StructuralEngine struct {
+	cat *taint.Catalog
+}
+
+// NewStructuralEngine returns the engine backed by cat, or the embedded default
+// catalog when cat is nil.
+func NewStructuralEngine(cat *taint.Catalog) *StructuralEngine {
+	if cat == nil {
+		cat = taint.MustDefault()
+	}
+	return &StructuralEngine{cat: cat}
+}
+
+// taintInfo is a variable's taint state during a forward pass: the originating
+// source, the line it entered at, the set of vuln classes it has been SANITIZED
+// (cleared) for, and the chain of local functions its taint has flowed through
+// (via) for interprocedural provenance. A class in cleared means the variable is
+// safe for that class only.
+type taintInfo struct {
+	src     taint.Source
+	srcLine int
+	// srcFile is the file srcLine is in when the source was read in another
+	// file (a getter resolved across files, ADR 0007); empty means this unit's.
+	srcFile string
+	cleared map[taint.VulnClass]bool
+	// via is the nearest-caller-first chain of local helper functions whose
+	// summaries carried this taint (empty for a directly-assigned source). It
+	// feeds Flow.Via so a cross-function finding can name the path.
+	via []string
+	// sqlBuilt: the value was combined with SQL text by an assignment it
+	// passed through (taint.Statement.SQLVars). See taint.Flow.SQLBuilt.
+	sqlBuilt bool
+	// throughCall: see taint.Flow.ThroughCall.
+	throughCall bool
+	// whole: the value is the whole request object, every field the client
+	// sent (mass_assignment.go).
+	whole bool
+}
+
+// passResult is the output of a forward pass: the flows found, the final taint
+// state (for summary observation), and the variables returned by the unit.
+type passResult struct {
+	flows []taint.Flow
+	// suppressed are the flows the pass refused to report, with the reason.
+	// They are the refutations this engine performs and used to discard — see
+	// taint.Suppression.
+	suppressed []taint.Suppression
+	state      map[string]taintInfo
+	returned   []string
+}
+
+// Analyze implements taint.TaintEngine: intraprocedural, straight-line dataflow
+// over one Unit. It is unchanged in behavior — it runs the shared forward pass
+// with NO interprocedural summary resolution, so a call to another function is
+// just an ordinary call (its sink/source/sanitizer nature is judged by the
+// catalog only, never by a summary). See the StructuralEngine doc for semantics
+// and limits; cross-function flow is AnalyzeFile's job.
+//
+//nolint:gocritic // Analyze(unit taint.Unit) is the TaintEngine interface signature; the value parameter cannot be a pointer.
+func (e *StructuralEngine) Analyze(unit taint.Unit) []taint.Flow {
+	flows, _ := e.AnalyzeWithSuppressions(unit)
+	return flows
+}
+
+// AnalyzeWithSuppressions is Analyze plus the flows it refused to report.
+//
+// A separate method rather than a wider Analyze, because Analyze is the
+// TaintEngine interface and every implementation would have to grow a return
+// value most of them have nothing to put in. A caller that wants the
+// refutations asks for them.
+//
+// The suppressions are what the engine established and used to discard. See
+// taint.Suppression for why that matters more here than anywhere else in nox:
+// a sanitizer recognizer that clears the wrong thing produces a result
+// identical to one that had nothing to clear.
+//
+//nolint:gocritic // mirrors the Analyze signature, which the interface fixes.
+func (e *StructuralEngine) AnalyzeWithSuppressions(unit taint.Unit) ([]taint.Flow, []taint.Suppression) {
+	unit = e.withPropertySanitizers([]taint.Unit{unit})[0]
+	res := e.forwardPass(unit.Language, &unit, nil, nil)
+	sortFlows(res.flows)
+	sortSuppressions(res.suppressed)
+	return res.flows, res.suppressed
+}
+
+// sortSuppressions orders them deterministically. They reach the artifact
+// through the stage accounting, and findings.json is byte-identical across runs
+// by contract.
+func sortSuppressions(ss []taint.Suppression) {
+	sort.Slice(ss, func(i, j int) bool {
+		a, b := ss[i], ss[j]
+		if a.FilePath != b.FilePath {
+			return a.FilePath < b.FilePath
+		}
+		if a.SinkLine != b.SinkLine {
+			return a.SinkLine < b.SinkLine
+		}
+		if a.SinkCall != b.SinkCall {
+			return a.SinkCall < b.SinkCall
+		}
+		if a.Class != b.Class {
+			return a.Class < b.Class
+		}
+		return a.SourceVar < b.SourceVar
+	})
+}
+
+// stmtFlowKey identifies a flow within ONE statement: the rule it violates and
+// the value that reaches it. Two catalog sinks that resolve for the same
+// written call (an alias and its qualified form) share a key and are one flow.
+type stmtFlowKey struct {
+	ruleID     string
+	sourceLine int
+	sourceVar  string
+}
+
+// forwardPass is the single, shared forward-propagation core used by BOTH the
+// intraprocedural Analyze and the interprocedural AnalyzeFile/summarize. Keeping
+// one implementation guarantees summary semantics never diverge from
+// intraprocedural semantics.
+//
+// Parameters:
+//   - seed: an optional initial taint state (used by summarize to mark a
+//     parameter tainted). nil starts clean.
+//   - summaries: when non-nil, calls to locally-defined functions apply their
+//     summaries — a summarized sink emits a cross-function Flow and a summarized
+//     tainted return propagates. When nil, no interprocedural resolution happens
+//     (pure intraprocedural behavior). Summary application reads precomputed
+//     summaries only (never re-enters a body), so recursion is handled by the
+//     bounded summary fixpoint in computeSummaries, not here.
+func (e *StructuralEngine) forwardPass(
+	lang string,
+	unit *taint.Unit,
+	seed map[string]taintInfo,
+	summaries map[string]*funcSummary,
+) passResult {
+	tainted := map[string]taintInfo{}
+	for k, v := range seed {
+		tainted[k] = cloneTaintInfo(v)
+	}
+	var flows []taint.Flow
+	var suppressed []taint.Suppression
+	var returned []string
+	checked := e.checkedValues(lang, unit)
+	applied := make([]bool, len(unit.HostAllowlists))
+
+	for i := range unit.Stmts {
+		st := &unit.Stmts[i]
+
+		// A host-pinning guard that ended before this statement clears SSRF on
+		// what it checked. Applied to the taint state as it stands, so a value
+		// re-read from the source after the guard is tainted again.
+		for gi, g := range unit.HostAllowlists {
+			if applied[gi] || g.Line >= st.Line {
+				continue
+			}
+			applied[gi] = true
+			for _, v := range hostAllowlistClears(unit, g) {
+				if ti, ok := tainted[v]; ok {
+					c := cloneTaintInfo(ti)
+					if c.cleared == nil {
+						c.cleared = map[taint.VulnClass]bool{}
+					}
+					c.cleared[taint.VulnSSRF] = true
+					tainted[v] = c
+				}
+			}
+		}
+
+		// inlineCleared maps a variable to the classes for which a sanitizer call
+		// in THIS statement neutralizes it — the `os.system(shlex.quote(user))`
+		// case, where the sanitizer wraps the tainted value at the sink itself
+		// rather than in a prior assignment.
+		inlineCleared := e.inlineSanitized(lang, st)
+
+		// 1) Catalog sink check: for each call that resolves to a catalog sink,
+		//    decide whether a tainted, class-un-sanitized value reaches it in a
+		//    dangerous position.
+		//
+		// One flow per (rule, source) per statement. Import resolution records a
+		// call's qualified form ALONGSIDE the form as written (imports.go), and
+		// for the languages whose catalog enumerates aliases next to the
+		// qualified name (`shell/sh` beside `clojure.java.shell/sh`) both entries
+		// resolve for the one call the author wrote. That is one sink reached by
+		// one value: reporting it twice, once per spelling, doubles the finding.
+		// The first spelling in st.Calls -- the one as written -- names the flow.
+		emitted := map[stmtFlowKey]struct{}{}
+		for _, rawCall := range st.Calls {
+			sink, ok := e.resolveSink(lang, rawCall)
+			if !ok {
+				continue
+			}
+			info, hasInfo := lookupSinkArg(st, rawCall)
+
+			// F1: a catalog source used DIRECTLY as an argument of this sink in the
+			// same statement — sink(source()) — binds no variable, so ordinary
+			// variable propagation never sees it and no prior assignment ever tainted
+			// anything. Detect such inline sources per positional slot and fold each
+			// into the sink's argument shape as a synthetic tainted operand, so the
+			// gating and class-precise sanitizer clearing below apply uniformly (a
+			// wrapped source like os.system(shlex.quote(source())) stays suppressed).
+			inline := e.inlineSourceOperands(lang, info, st.Line)
+			if len(inline) > 0 {
+				info = withInlineOperands(info, inline)
+				hasInfo = true
+			}
+
+			if hasInfo && (lang == "python" || lang == "java") {
+				info = firstArgTaintFromState(info, tainted, inline)
+			}
+
+			// An HTTP client call is server-side request forgery when the URL
+			// is tainted. Any argument used to count, so `requests.get(url,
+			// headers=auth)` with an API key from the environment in a header
+			// was reported as SSRF -- on llama_index, crewAI and others, and
+			// more often once summaries carried a getter's source to its
+			// callers. Decided on the taint state, like firstArgTaintFromState.
+			valueSlot, slotted := sinkValueSlot[sink.Call]
+			// The value slot passed by name (`requests.post(url=…)`) is judged
+			// on that argument alone. With every argument a keyword there is no
+			// positional slot, and the call fell back to "any argument", so a
+			// fixed url= beside a tainted json= body was SSRF.
+			kwVars, byKeyword := keywordValue(&sink, info, hasInfo)
+			if byKeyword {
+				slotted = false
+				if kwVars == nil {
+					continue // the named URL is a literal or holds no tainted value
+				}
+			}
+			slotted = slotted && hasInfo && len(info.PositionalVars) > 0
+			if slotted && !slotTaintedInState(info, valueSlot, tainted, inline) {
+				continue
+			}
+
+			// Unknown shape (no SinkArgInfo at all) is dangerous — we never suppress
+			// on missing evidence.
+			if hasInfo && !e.sinkArgShapeDangerous(&sink, info) {
+				// Argument shape makes this call safe: a parameterized query, an
+				// exec form that spawns no shell.
+				//
+				// Deliberately NOT recorded as a refutation, and the distinction
+				// is worth the paragraph. The two sites below observe a
+				// SANITIZER acting on the VALUE — a neutralising operation ran,
+				// which is positive evidence about the value wherever it goes
+				// next. This one observes only that THIS CALL is not the
+				// dangerous form. The value is untouched and just as tainted.
+				//
+				// Filing it as a refutation conflates "this call is safe" with
+				// "this value is safe", and refutation-hard's h2_dynamic_dispatch
+				// is what that costs: an argv `exec.Command("echo", s)` at one
+				// line, an `sh -c` at another, and the choice made by data the
+				// engine cannot follow. Refuting the first reads as resolving
+				// the file. TestNoUnearnedNegativeOnTheHardCorpus caught exactly
+				// that, which is what it is for.
+				continue
+			}
+
+			argVars := info.TaintedArgVars
+			if len(argVars) == 0 {
+				argVars = st.Reads
+			}
+			if slotted {
+				// The finding names what reached the dangerous argument, not
+				// whatever else the call was passed: the URL, not an API key
+				// in its headers.
+				argVars = slotVars(info, valueSlot, inline)
+			}
+			if byKeyword {
+				argVars = kwVars
+			}
+			for _, v := range argVars {
+				ti, isTainted := tainted[v]
+				sourceVar := v
+				if !isTainted {
+					if op, isInline := inline[v]; isInline {
+						ti, isTainted = op.info, true
+						sourceVar = "" // an inline source expression has no variable name
+					}
+				}
+				if !isTainted {
+					continue
+				}
+				if ti.cleared[sink.VulnClass] || ti.src.Excludes(sink.VulnClass) {
+					// Sanitized for this exact class by a prior assignment, or a
+					// class this source's value cannot reach at all.
+					suppressed = append(suppressed, suppression(lang, unit, st, &sink, rawCall, sourceVar,
+						"a sanitizer cleared this value for "+string(sink.VulnClass)+
+							", or the source cannot reach that class"))
+					continue
+				}
+				if sink.VulnClass == taint.VulnMassAssignment && !massAssignmentReaches(lang, &sink, rawCall, info, v, ti) {
+					continue // a field of the request, or the record written to
+				}
+				if inlineCleared[v][sink.VulnClass] {
+					suppressed = append(suppressed, suppression(lang, unit, st, &sink, rawCall, sourceVar,
+						"a sanitizer wrapping the value at the call cleared it for "+
+							string(sink.VulnClass)))
+					continue
+				}
+				// Role-aware gating for LLM prompt sinks: reaching an LLM is necessary
+				// but not sufficient. Determine the chat role the tainted value lands
+				// in; suppress ONLY the recommended pattern (user role behind a static
+				// system message), keep every system/developer/unknown placement. See
+				// promptSinkRole / taint.SuppressPromptRole.
+				sinkRole := ""
+				if sink.VulnClass == taint.VulnPromptInjection {
+					sinkRole = promptSinkRole(info, v)
+					if taint.SuppressPromptRole(sinkRole, info.PromptHasStaticSystem) {
+						continue // untrusted content confined to the user role (safe pattern)
+					}
+				}
+				fk := stmtFlowKey{sink.RuleID, ti.srcLine, sourceVar}
+				if _, dup := emitted[fk]; dup {
+					break // the same call under another spelling: already reported
+				}
+				emitted[fk] = struct{}{}
+				flows = append(flows, taint.Flow{
+					Source:      ti.src,
+					SourceLine:  ti.srcLine,
+					SourceFile:  otherFile(ti.srcFile, unit.FilePath),
+					SourceVar:   sourceVar,
+					Sink:        sink,
+					SinkLine:    st.Line,
+					SinkCall:    sink.Call,
+					FilePath:    unit.FilePath,
+					FuncName:    unit.FuncName,
+					Language:    unit.Language,
+					Via:         append([]string(nil), ti.via...),
+					SinkRole:    sinkRole,
+					SQLBuilt:    ti.sqlBuilt || slices.Contains(info.FirstArgSQLVars, v),
+					ThroughCall: ti.throughCall,
+				})
+				break // one flow per sink call is enough
+			}
+		}
+
+		// 2) Interprocedural sink check: a call to a locally-defined helper whose
+		//    summary says a tainted argument reaches a sink inside it emits a
+		//    cross-function flow. Only when summary resolution is enabled.
+		if summaries != nil {
+			flows = append(flows, e.interprocSinkFlows(lang, unit, st, tainted, summaries)...)
+		}
+
+		// 3) Record returned variables (for summary observation). A return never
+		//    assigns, so it is handled before the assignment logic.
+		if len(st.Returns) > 0 {
+			returned = append(returned, st.Returns...)
+		}
+
+		// 4) Propagation into the assignee.
+		if st.Assigns == "" {
+			continue
+		}
+		// A conditional assignment is a weak update: the branch may not run, so
+		// the variable keeps whatever taint it already had. Without this,
+		// `if not param: param = ""` made a tainted param clean, and every flow
+		// through the commonest defaulting idiom in Python web code was lost.
+		prev, hadPrev := tainted[st.Assigns]
+		weak := st.Conditional && hadPrev
+		setTaint := func(ti taintInfo) {
+			if weak {
+				ti = weakMerge(prev, ti)
+			}
+			tainted[st.Assigns] = ti
+		}
+		clearTaint := func() {
+			if !weak {
+				delete(tainted, st.Assigns)
+			}
+		}
+
+		// An allowlist select assigns one of the code's own literals, whatever
+		// it read to choose it (see allowlist_select.go).
+		if v, ok := unit.AllowlistSelects[st.Line]; ok && v == st.Assigns {
+			clearTaint()
+			continue
+		}
+
+		// A source assignment taints the LHS afresh (a re-source overwrites prior
+		// taint/clear state). Sources may be CALLS (request.args.get) or bare
+		// ATTRIBUTE chains (request.args, req.query), so both are consulted. A
+		// sanitizer wrapping the source on this same line clears its classes.
+		if src, ok := e.resolveSource(lang, st); ok {
+			cleared := e.bindingCleared(lang, st.Expr)
+			// bindingCleared reasons about the RHS EXPRESSION: it clears only the
+			// classes cleared on every path from the expression root to a source,
+			// which is what distinguishes `int(src())` from `int(src()) + src()`
+			// and from a sanitizer sitting beside the source rather than around it.
+			//
+			// When there is no expression at all it has nothing to reason about,
+			// and its empty answer means "unknown", not "nothing was cleared".
+			// That is the shell `read` case: the statement binds a variable from
+			// stdin with no RHS, while its Calls carry the sanitizer of the
+			// pipeline stage that produced that stdin. Only then fall back to the
+			// statement's calls — a binding that HAS an expression keeps
+			// bindingCleared's precise answer, so no other language is affected.
+			//
+			// Still class-precise: `@sh` neutralizes command_injection and
+			// code_injection only, so a shell-quoted value reaching an SSRF or
+			// path-traversal sink is reported exactly as before.
+			if strings.TrimSpace(st.Expr) == "" {
+				for _, rawCall := range st.Calls {
+					for _, class := range e.sanitizerClasses(lang, rawCall) {
+						cleared[class] = true
+					}
+				}
+			}
+			checked.admit(cleared, st.Assigns, st.Line, e.partialClasses(lang, st.Calls))
+			setTaint(taintInfo{src: src, srcLine: st.Line, cleared: cleared, whole: wholeBinding(lang, st, src, tainted)})
+			continue
+		}
+
+		// Interprocedural return-taint: x = helper(taintedArg) where helper's
+		// summary returnsTaintedIf(i) marks x tainted, carrying the source of the
+		// tainted argument and the helper in the via chain. Checked before the
+		// generic read-propagation so a helper that LAUNDERS taint (returns clean)
+		// does not leak via a raw read of its tainted argument.
+		if summaries != nil {
+			if ti, ok := e.interprocReturnTaint(lang, st, tainted, summaries); ok {
+				setTaint(ti)
+				continue
+			}
+			// A lone local-helper call on the RHS (`x = helper(tainted)`) that did
+			// NOT return taint is a taint BARRIER: the helper consumed the tainted
+			// argument and returned a clean value, so x is clean — even though the
+			// raw argument read would otherwise propagate taint. This is what makes
+			// a launder-through-helper (return a constant) not over-report. Only a
+			// LONE call qualifies; a compound RHS (`x = helper(a) + tainted`) still
+			// falls through to conservative read-propagation.
+			if e.rhsIsLoneLocalCall(lang, st, summaries) {
+				clearTaint()
+				continue
+			}
+		}
+
+		// Does the RHS read any tainted variable? If so, propagate — carrying the
+		// most-recently-introduced source and its cleared set.
+		var carried *taintInfo
+		for _, v := range sortedReads(st.Reads) {
+			ti, ok := tainted[v]
+			if !ok {
+				continue
+			}
+			c := cloneTaintInfo(ti)
+			if st.FieldBinding {
+				c.whole = itemsOfWhole(lang, st.Expr, tainted)
+			} else {
+				c.whole = c.whole && keepsWhole(st.Expr, v)
+			}
+			c.sqlBuilt = c.sqlBuilt || slices.Contains(st.SQLVars, v)
+			carried = &c
+			break
+		}
+		if carried == nil {
+			// LHS reassigned from untainted data: it becomes clean.
+			clearTaint()
+			continue
+		}
+
+		// Compute the classes this statement's sanitizer calls clear.
+		cleared := map[taint.VulnClass]bool{}
+		for k, v := range carried.cleared {
+			cleared[k] = v
+		}
+		// An HTML decoder in the statement undoes an escaper beside it
+		// (decodeForHTML(encodeForHTML(p))): XSS stays.
+		decodes := len(htmlDecoded(st)) > 0
+		for _, rawCall := range st.Calls {
+			for _, class := range e.sanitizerClasses(lang, rawCall) {
+				if class == taint.VulnXSS && decodes {
+					continue
+				}
+				cleared[class] = true
+			}
+		}
+		checked.admit(cleared, st.Assigns, st.Line, e.partialClasses(lang, st.Calls))
+		setTaint(taintInfo{src: carried.src, srcLine: carried.srcLine, srcFile: carried.srcFile, cleared: cleared, via: carried.via,
+			sqlBuilt: carried.sqlBuilt, throughCall: carried.throughCall || !handsOn(st.Calls), whole: carried.whole})
+	}
+
+	return passResult{flows: flows, suppressed: suppressed, state: tainted, returned: returned}
+}
+
+// interprocSinkFlows returns cross-function flows for a statement's calls to
+// locally-defined helpers whose summaries say a tainted argument reaches a sink
+// inside the helper. It maps each positional argument to the callee parameter of
+// the same index, and suppresses the flow when the helper sanitized that
+// parameter for the sink's class.
+func (e *StructuralEngine) interprocSinkFlows(lang string, unit *taint.Unit, st *taint.Statement, tainted map[string]taintInfo, summaries map[string]*funcSummary) []taint.Flow {
+	var out []taint.Flow
+	for _, rawCall := range sortedReads(st.Calls) {
+		sum := resolveLocalCallee(rawCall, summaries)
+		if sum == nil || len(sum.sinksArg) == 0 {
+			continue
+		}
+		info, ok := lookupSinkArg(st, rawCall)
+		if !ok {
+			continue
+		}
+		for argIdx := range info.PositionalVars {
+			sinks, has := sum.sinksArg[argIdx]
+			if !has {
+				continue
+			}
+			for _, op := range e.argOperands(lang, info, argIdx, tainted, st.Line) {
+				// One flow per sink the parameter reaches: a helper that
+				// logs its argument and then runs it in a shell is two
+				// defects, and stopping at the first sink in the summary
+				// hid the second.
+				reached := map[argSinkAt]bool{}
+				for _, as := range sinks {
+					at := argSinkAt{file: as.file, rule: as.sink.RuleID, line: as.line}
+					if reached[at] {
+						continue
+					}
+					if as.sink.VulnClass == taint.VulnMassAssignment && !op.ti.whole {
+						continue // the caller passes a field, not the whole request object
+					}
+					if op.ti.cleared[as.sink.VulnClass] || op.ti.src.Excludes(as.sink.VulnClass) {
+						continue // caller already sanitized for this class, or the source's value cannot reach it
+					}
+					if cls := sum.sanitizesClass[argIdx]; cls[as.sink.VulnClass] {
+						continue // helper sanitizes this parameter for this class
+					}
+					if argIdx < len(info.PositionalArgs) && e.slotSanitizes(lang, info.PositionalArgs[argIdx], op.sourceVar, as.sink.VulnClass) {
+						continue // the argument itself is wrapped: helper(escape(x))
+					}
+					via := append(append([]string(nil), op.ti.via...), sum.name)
+					via = append(via, as.via...)
+					// Reported at the sink, inside the function that reaches
+					// it (ADR 0007); this call is the first step of the path.
+					sinkFile, sinkLine, sinkFn := as.file, as.line, as.fn
+					if sinkLine == 0 {
+						sinkFile, sinkLine, sinkFn = unit.FilePath, st.Line, unit.FuncName
+					}
+					path := append([]taint.CallStep{{File: unit.FilePath, Line: st.Line, Func: stepFunc(unit)}}, as.path...)
+					srcFile := op.ti.srcFile
+					if srcFile == "" {
+						srcFile = unit.FilePath
+					}
+					srcFile = otherFile(srcFile, sinkFile)
+					out = append(out, taint.Flow{
+						Source:     op.ti.src,
+						SourceLine: op.ti.srcLine,
+						SourceVar:  op.sourceVar,
+						Sink:       as.sink,
+						SinkLine:   sinkLine,
+						SinkCall:   as.sink.Call,
+						FilePath:   sinkFile,
+						FuncName:   sinkFn,
+						Language:   unit.Language,
+						Via:        via,
+						SourceFile: srcFile,
+						Path:       path,
+						// The helper's summary holds only what it hands on;
+						// what the caller bound through a call is still the
+						// caller's to report.
+						ThroughCall: op.ti.throughCall,
+					})
+					reached[at] = true
+				}
+			}
+		}
+	}
+	return out
+}
+
+// argSinkAt is one sink a helper's parameter reaches: where it is and which
+// rule it is.
+type argSinkAt struct {
+	file, rule string
+	line       int
+}
+
+// slotSanitizes reports whether, in one argument's code, the variable v is
+// passed through a sanitizer for class -- `helper(Util.escape(v))`. A direct
+// sink already honours a wrapping sanitizer; a local helper did not, so a
+// value escaped on its way into the helper was reported by the helper's own
+// sink. Found on Jenkins' FormFieldValidator: error(msg) escapes before it
+// writes.
+func (e *StructuralEngine) slotSanitizes(lang, code, v string, class taint.VulnClass) bool {
+	if v == "" {
+		return false
+	}
+	for _, c := range topLevelCalls(code) {
+		if containsWord(c.codeArgs, v) {
+			for _, cl := range e.sanitizerClasses(lang, c.callee) {
+				if cl == class {
+					return true
+				}
+			}
+		}
+		if e.slotSanitizes(lang, c.codeArgs, v, class) {
+			return true
+		}
+	}
+	return false
+}
+
+// containsWord reports whether ident occurs in code as a whole identifier.
+func containsWord(code, ident string) bool {
+	for i := strings.Index(code, ident); i >= 0; {
+		end := i + len(ident)
+		if (i == 0 || !isIdentPart(code[i-1])) && (end == len(code) || !isIdentPart(code[end])) {
+			return true
+		}
+		next := strings.Index(code[i+1:], ident)
+		if next < 0 {
+			break
+		}
+		i += 1 + next
+	}
+	return false
+}
+
+// interprocReturnTaint checks whether st is `lhs = helper(args...)` for a local
+// helper whose summary returnsTaintedIf(i) with a tainted argument in position i.
+// It returns the taint state to assign to lhs (carrying the argument's source and
+// extending the via chain) and ok=true when so. A helper that sanitized the
+// parameter for all classes still returns tainted (the value is dangerous for the
+// remaining classes) — the cleared set is carried through.
+func (e *StructuralEngine) interprocReturnTaint(lang string, st *taint.Statement, tainted map[string]taintInfo, summaries map[string]*funcSummary) (taintInfo, bool) {
+	for _, rawCall := range sortedReads(st.Calls) {
+		sum := resolveLocalCallee(rawCall, summaries)
+		if sum == nil {
+			continue
+		}
+		// A getter returns request data whatever it is passed.
+		if sum.returnsSource != nil {
+			ti := cloneTaintInfo(*sum.returnsSource)
+			ti.via = append([]string{sum.name}, ti.via...)
+			return ti, true
+		}
+		if len(sum.returnsTaintedIf) == 0 {
+			continue
+		}
+		info, ok := lookupSinkArg(st, rawCall)
+		if !ok {
+			continue
+		}
+		for argIdx := range info.PositionalVars {
+			if !sum.returnsTaintedIf[argIdx] {
+				continue
+			}
+			for _, op := range e.argOperands(lang, info, argIdx, tainted, st.Line) {
+				cleared := map[taint.VulnClass]bool{}
+				for c, val := range op.ti.cleared {
+					cleared[c] = val
+				}
+				for c, val := range sum.sanitizesClass[argIdx] {
+					cleared[c] = val
+				}
+				via := append(append([]string(nil), op.ti.via...), sum.name)
+				via = append(via, sum.returnVia[argIdx]...)
+				return taintInfo{src: op.ti.src, srcLine: op.ti.srcLine, srcFile: op.ti.srcFile, cleared: cleared, via: via}, true
+			}
+		}
+	}
+	return taintInfo{}, false
+}
+
+// rhsIsLoneLocalCall reports whether st's assignment RHS is exactly a single
+// call to a locally-defined helper, with no free variable read outside that
+// call's arguments — the `x = helper(args)` shape where the helper is
+// authoritative for x's taint. It is used to treat a non-taint-returning helper
+// as a barrier. A compound RHS (multiple calls, or a bare variable read
+// alongside the call) returns false so conservative read-propagation still runs.
+func (e *StructuralEngine) rhsIsLoneLocalCall(lang string, st *taint.Statement, summaries map[string]*funcSummary) bool {
+	call, ok := loneCall(lang, st)
+	if !ok || !jvmCallIsOwnMethod(lang, st, call) {
+		return false
+	}
+	sum := resolveLocalCallee(call, summaries)
+	if sum == nil {
+		return false
+	}
+	// Every variable the statement reads must be an argument of the sole call;
+	// any read outside the call means the RHS is compound and taint could enter
+	// by a path the helper's summary does not cover.
+	info, ok := lookupSinkArg(st, call)
+	if !ok {
+		return false
+	}
+	// Permitted reads: the call's argument variables plus the callee chain's own
+	// identifiers (the callee name leaks into Reads as the head of the chain,
+	// e.g. `wrap` in `x = wrap(cmd)`; it is not a data read).
+	permitted := map[string]struct{}{}
+	for _, v := range info.TaintedArgVars {
+		permitted[v] = struct{}{}
+	}
+	for _, seg := range strings.Split(call, ".") {
+		permitted[seg] = struct{}{}
+	}
+	for _, r := range st.Reads {
+		if _, ok := permitted[r]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// loneCall returns the one call on st's right-hand side. In Java and Kotlin
+// that includes a method called on an object constructed in place with no
+// arguments, `new Helper().run(a, b)` (Kotlin `Helper().run(a, b)`): the
+// statement's calls are the constructor and the method, and an object built
+// from nothing carries no request data, so the method's summary decides the
+// result as it does for `run(a, b)` or `this.run(a, b)`. A constructor that
+// takes arguments could carry taint into the object, and is not a lone call.
+func loneCall(lang string, st *taint.Statement) (string, bool) {
+	if len(st.Calls) == 1 {
+		return st.Calls[0], true
+	}
+	if len(st.Calls) != 2 || (lang != "java" && lang != "kotlin") {
+		return "", false
+	}
+	for i, ctor := range st.Calls {
+		method := st.Calls[1-i]
+		name, isMethod := strings.CutPrefix(method, ctor+".")
+		if !isMethod || strings.Contains(name, ".") || strings.Contains(ctor, ".") {
+			continue
+		}
+		if ctor == "" || ctor[0] < 'A' || ctor[0] > 'Z' {
+			continue
+		}
+		if info, found := lookupSinkArg(st, ctor); found {
+			for _, slot := range info.PositionalVars {
+				if len(slot) > 0 {
+					return "", false
+				}
+			}
+		}
+		return method, true
+	}
+	return "", false
+}
+
+// jvmCallIsOwnMethod reports, for Java and Kotlin, whether call names a method
+// of this file's own classes: called bare, on `this` or `super`, or on an
+// object constructed in place (loneCall). A call on any other receiver --
+// `thing.doSomething(p)` on an interface declared elsewhere -- is that type's
+// method, and only shares a name with a local one; its summary cannot make the
+// call a barrier. Other languages are unchanged.
+func jvmCallIsOwnMethod(lang string, st *taint.Statement, call string) bool {
+	if lang != "java" && lang != "kotlin" {
+		return true
+	}
+	recv, _, hasRecv := strings.Cut(call, ".")
+	if !hasRecv {
+		return true
+	}
+	if strings.Count(call, ".") != 1 {
+		return false
+	}
+	switch recv {
+	case "this", "super":
+		return true
+	}
+	// The constructed-in-place form: the constructor is the statement's other
+	// call (loneCall has checked it takes no arguments).
+	return len(st.Calls) == 2 && slices.Contains(st.Calls, recv)
+}
+
+// resolveLocalCallee resolves a raw call chain to a locally-defined function's
+// summary by matching its dotted suffixes against the summary map. Best-effort:
+// a bare local name (run, wrap) resolves; a chain whose suffix is a local name
+// also resolves. An unknown callee returns nil — we never invent a summary,
+// which keeps unknown/cross-file calls fail-safe (no false positive).
+func resolveLocalCallee(rawCall string, summaries map[string]*funcSummary) *funcSummary {
+	// A call the call graph bound to a function in another file (ADR 0007)
+	// is keyed by the exact call, and wins: it was resolved by the file's
+	// imports, not by a name that happens to match.
+	if sum, ok := summaries[externalKey(rawCall)]; ok {
+		return sum
+	}
+	for _, key := range suffixKeys(rawCall) {
+		if sum, ok := summaries[key]; ok {
+			return sum
+		}
+	}
+	return summaries[rawCall]
+}
+
+// cloneTaintInfo deep-copies a taintInfo so mutation of one variable's cleared
+// set or via chain never aliases another's.
+func cloneTaintInfo(ti taintInfo) taintInfo {
+	cleared := make(map[taint.VulnClass]bool, len(ti.cleared))
+	for k, v := range ti.cleared {
+		cleared[k] = v
+	}
+	return taintInfo{src: ti.src, srcLine: ti.srcLine, srcFile: ti.srcFile, cleared: cleared, via: append([]string(nil), ti.via...), sqlBuilt: ti.sqlBuilt, throughCall: ti.throughCall, whole: ti.whole}
+}
+
+// otherFile is file when it is not the reporting file, else empty: a flow
+// names its source's file only when the source is elsewhere.
+func otherFile(file, reporting string) string {
+	if file == reporting {
+		return ""
+	}
+	return file
+}
+
+// sortedReads returns a deterministically ordered copy of a read/call slice so
+// the "first tainted read" chosen during propagation is stable across runs
+// regardless of map iteration or extractor ordering quirks.
+func sortedReads(reads []string) []string {
+	out := append([]string(nil), reads...)
+	sortStrings(out)
+	return out
+}
+
+// inlineSanitized returns, per variable, the vuln classes a sanitizer call in
+// this statement neutralizes for it. It handles sanitizers applied at the sink
+// call site (os.system(shlex.quote(user))) rather than in a prior assignment.
+// A variable read by a sanitizer call is considered cleared for every class that
+// sanitizer covers.
+func (e *StructuralEngine) inlineSanitized(lang string, st *taint.Statement) map[string]map[taint.VulnClass]bool {
+	out := map[string]map[taint.VulnClass]bool{}
+	decoded := htmlDecoded(st)
+	for _, rawCall := range st.Calls {
+		classes := e.sanitizerClasses(lang, rawCall)
+		if len(classes) == 0 {
+			continue
+		}
+		info, ok := lookupSinkArg(st, rawCall)
+		if !ok {
+			continue
+		}
+		for _, v := range info.TaintedArgVars {
+			if out[v] == nil {
+				out[v] = map[taint.VulnClass]bool{}
+			}
+			for _, c := range classes {
+				if c == taint.VulnXSS && decoded[v] {
+					continue
+				}
+				out[v][c] = true
+			}
+		}
+	}
+	return out
+}
+
+// htmlDecoders undo HTML escaping: ESAPI's decodeForHTML, Commons'
+// unescapeHtml/3/4, Spring's HtmlUtils.htmlUnescape. Keyed by method name.
+var htmlDecoders = map[string]bool{
+	"decodeForHTML": true, "unescapeHtml": true, "unescapeHtml3": true,
+	"unescapeHtml4": true, "htmlUnescape": true,
+}
+
+// htmlDecoded returns the variables an HTML decoder in st reads. An escaper
+// inside a decoder in the same statement -- decodeForHTML(encodeForHTML(p)) --
+// is undone, so it does not clear XSS for them.
+func htmlDecoded(st *taint.Statement) map[string]bool {
+	out := map[string]bool{}
+	for _, rawCall := range st.Calls {
+		name := rawCall[strings.LastIndex(rawCall, ".")+1:]
+		if !htmlDecoders[name] {
+			continue
+		}
+		if info, ok := lookupSinkArg(st, rawCall); ok {
+			for _, v := range info.TaintedArgVars {
+				out[v] = true
+			}
+		}
+	}
+	return out
+}
+
+// resolveSink resolves a raw extracted call chain to a catalog Sink by trying
+// its dotted suffixes longest-first. Returns the sink with its canonical Call.
+func (e *StructuralEngine) resolveSink(lang, rawCall string) (taint.Sink, bool) {
+	for _, key := range suffixKeys(rawCall) {
+		if s, ok := e.cat.IsSink(lang, key); ok {
+			if receiverDisqualifies(lang, rawCall, key) || writesToConsole(lang, rawCall, s.VulnClass) {
+				return taint.Sink{}, false
+			}
+			return s, true
+		}
+	}
+	if key, ok := pythonConnectFactoryKey(lang, rawCall); ok {
+		if s, ok := e.cat.IsSink(lang, key); ok {
+			return s, true
+		}
+	}
+	return taint.Sink{}, false
+}
+
+// pythonConnectFactoryKey names the connection a factory call produces when
+// the SQL method is called on it directly: `sqlite3.connect("x.db").execute(q)`
+// is `connection.execute(q)`. The catalog names Python's SQL sinks by receiver,
+// and a local bound to a connect() result already stands for `connection`
+// (receivers.go). The inline form has no local to bind, so its chain reads
+// `sqlite3.connect.execute` and no catalog suffix matched it, although
+// `sqlite3.connect("x.db").cursor().execute(q)` did.
+func pythonConnectFactoryKey(lang, rawCall string) (string, bool) {
+	if lang != "python" && lang != "py" {
+		return "", false
+	}
+	segs := strings.Split(rawCall, ".")
+	for i := len(segs) - 2; i >= 0; i-- {
+		if segs[i] == "connect" {
+			return "connection." + strings.Join(segs[i+1:], "."), true
+		}
+	}
+	return "", false
+}
+
+// rubyKernelSinks are Ruby's Kernel command sinks. They are called without a
+// receiver (or through Kernel/Process); matched by suffix, `conn.exec(sql)` on
+// a pg connection and any object's own `exec` method read as command
+// injection.
+var rubyKernelSinks = map[string]bool{"exec": true, "system": true, "spawn": true}
+
+// writesToConsole reports a JVM output call that writes to the process's
+// console, which no browser reads: System.out / System.err in Java and Kotlin,
+// and Kotlin's receiverless println / print, which ARE stdout. The XSS sinks
+// are keyed by method name (println, print, write), so these read as
+// cross-site scripting. A writer that reaches the response keeps the sink.
+func writesToConsole(lang, rawCall string, class taint.VulnClass) bool {
+	if class != taint.VulnXSS || (lang != "java" && lang != "kotlin") {
+		return false
+	}
+	recv, _, hasRecv := strings.Cut(rawCall, ".")
+	if !hasRecv {
+		return lang == "kotlin" && (rawCall == "println" || rawCall == "print")
+	}
+	if recv != "System" {
+		return false
+	}
+	return strings.HasPrefix(rawCall, "System.out.") || strings.HasPrefix(rawCall, "System.err.")
+}
+
+// receiverDisqualifies reports a receiver that makes a bare-name sink some
+// other object's method.
+func receiverDisqualifies(lang, rawCall, key string) bool {
+	// In Java and Kotlin a call on exactly `super` or `this` is the enclosing
+	// class's own method: `super.execute(file, name)` is not JDBC's
+	// Statement.execute. A field receiver (`this.statement.execute`) is still
+	// the library object and keeps the sink.
+	if lang == "java" || lang == "kotlin" {
+		recv := strings.TrimSuffix(rawCall, "."+key)
+		return recv != rawCall && (recv == "super" || recv == "this")
+	}
+	if lang != "ruby" || !rubyKernelSinks[key] || rawCall == key {
+		return false
+	}
+	switch strings.TrimSuffix(rawCall, "."+key) {
+	case "Kernel", "Process":
+		return false
+	}
+	return true
+}
+
+// resolveSource returns the source introduced by st, matching both its call
+// chains and its bare attribute chains against the catalog by dotted-suffix. A
+// source CALL (request.args.get) and a source ATTRIBUTE (request.args) both
+// taint the assignee. Calls are tried before attribute chains so the most
+// specific match wins.
+func (e *StructuralEngine) resolveSource(lang string, st *taint.Statement) (taint.Source, bool) {
+	for _, rawCall := range st.Calls {
+		if s, ok := e.sourceForChain(lang, rawCall); ok {
+			return s, true
+		}
+	}
+	for _, chain := range st.Chains {
+		if s, ok := e.sourceForChain(lang, chain); ok {
+			return s, true
+		}
+	}
+	return taint.Source{}, false
+}
+
+// sourceForChain resolves one call/attribute chain to a catalog source, matching
+// both by dotted SUFFIX (to strip a framework/import prefix — flask.request.args
+// → request.args) AND by dotted PREFIX (to strip a trailing member accessor read
+// off an attribute-source — req.query.id → req.query, request.values.get →
+// request.values). This closes F2: the dominant Express `req.query.<param>` /
+// `req.body.<field>` pattern and the Python `request.values.get` /
+// `request.cookies.get` accessors all read a member off a catalog attribute-
+// source, appending a segment the catalog does not (and should not) enumerate.
+//
+// WHY a prefix match is safe: a value derived from any member of an untrusted
+// object is itself untrusted, so once a chain's prefix is a known source the
+// whole chain is tainted. Precision is preserved by requiring a STRIPPED prefix
+// to remain multi-segment (contain a dot): the exact key is honored at any length
+// (bare sources like `input`, `_GET`, `fetch` keep working), but trailing
+// accessors are only peeled back to a still-qualified source (req.query), never
+// down to a single bare token that would swallow every `x.y` member read.
+func (e *StructuralEngine) sourceForChain(lang, chain string) (taint.Source, bool) {
+	for _, key := range suffixKeys(chain) {
+		// Exact suffix (any length) — preserves prior bare-source behavior.
+		if s, ok := e.cat.Source(lang, key); ok {
+			return s, true
+		}
+		// Peel trailing accessor segments off the suffix, stopping before the key
+		// would collapse to a single bare token.
+		for {
+			dot := strings.LastIndexByte(key, '.')
+			if dot < 0 {
+				break
+			}
+			key = key[:dot]
+			if !strings.Contains(key, ".") {
+				break // single bare token: too broad to match a member read against
+			}
+			if s, ok := e.cat.Source(lang, key); ok {
+				return s, true
+			}
+		}
+	}
+	return taint.Source{}, false
+}
+
+// inlineOperand is a catalog source appearing DIRECTLY as a sink argument in one
+// statement — sink(source()) (F1). It carries a synthetic variable name (so the
+// ordinary tainted-variable sink logic can consume it), the positional slot it
+// occupies, whether that slot is an argument VECTOR (a leading `[` first arg is
+// not a tainted command string), and the source's taint state — including any
+// vuln classes a sanitizer wrapping the source at the call site already cleared.
+type inlineOperand struct {
+	name   string
+	slot   int
+	vector bool
+	info   taintInfo
+}
+
+// argOperand is one tainted value reaching a positional argument slot: its taint
+// state and the SourceVar to report in a Flow ("" for an inline source expression
+// that binds no variable).
+type argOperand struct {
+	ti        taintInfo
+	sourceVar string
+}
+
+// argOperands returns every tainted value reaching positional slot argIdx of a
+// call: the tainted VARIABLES in that slot, followed by an inline catalog SOURCE
+// used directly in the slot (F1 composed with the interprocedural pass — a thin
+// handler that calls a helper with req.query.id / $_GET['c'] inline). The inline
+// source carries the sanitizer classes cleared by any sanitizer wrapping it at the
+// call site. Order is deterministic: extractor slot order, then the inline source.
+func (e *StructuralEngine) argOperands(lang string, info taint.SinkArgInfo, argIdx int, tainted map[string]taintInfo, srcLine int) []argOperand {
+	var out []argOperand
+	if argIdx < len(info.PositionalVars) {
+		for _, v := range info.PositionalVars[argIdx] {
+			if ti, ok := tainted[v]; ok {
+				out = append(out, argOperand{ti: ti, sourceVar: v})
+			}
+		}
+	}
+	if argIdx < len(info.PositionalArgs) {
+		if src, cleared, ok := e.scanInlineSource(lang, info.PositionalArgs[argIdx]); ok {
+			out = append(out, argOperand{ti: taintInfo{src: src, srcLine: srcLine, cleared: cleared}, sourceVar: ""})
+		}
+	}
+	return out
+}
+
+// inlineOperandName returns a synthetic, collision-free variable name for the
+// inline source in positional slot i. The NUL prefix cannot appear in any real
+// extracted identifier, so it never shadows a program variable.
+func inlineOperandName(i int) string { return "\x00inline" + strconv.Itoa(i) }
+
+// inlineSourceOperands finds, per positional argument slot of a sink call, a
+// catalog source used directly in that slot (F1: sink(source())). It returns the
+// operands keyed by their synthetic variable name, each carrying the sanitizer
+// classes cleared by any sanitizer wrapping the source at the call site (so a
+// wrapped source — os.system(shlex.quote(source())) — is correctly suppressed).
+// srcLine is the statement's line (source and sink coincide for an inline flow).
+func (e *StructuralEngine) inlineSourceOperands(lang string, info taint.SinkArgInfo, srcLine int) map[string]inlineOperand {
+	if len(info.PositionalArgs) == 0 {
+		return nil
+	}
+	var out map[string]inlineOperand
+	for slot, argText := range info.PositionalArgs {
+		src, cleared, ok := e.scanInlineSource(lang, argText)
+		if !ok {
+			continue
+		}
+		if out == nil {
+			out = map[string]inlineOperand{}
+		}
+		name := inlineOperandName(slot)
+		out[name] = inlineOperand{
+			name:   name,
+			slot:   slot,
+			vector: strings.HasPrefix(strings.TrimSpace(argText), "["),
+			info:   taintInfo{src: src, srcLine: srcLine, cleared: cleared, whole: isWholeExpr(lang, argText)},
+		}
+	}
+	return out
+}
+
+// withInlineOperands returns a copy of info augmented with the inline source
+// operands: their synthetic names are added to TaintedArgVars, and a non-vector
+// source in the first positional slot sets FirstArgTainted (so a gated sink —
+// subprocess/exec/printf/sh — treats the tainted first argument as dangerous just
+// as it would for a tainted variable). TaintedArgVars is re-sorted so the sink
+// loop's first-match choice stays deterministic regardless of map iteration.
+// firstArgTaintFromState narrows FirstArgTainted from "the first argument
+// contains a variable" to "the first argument contains a TAINTED one".
+//
+// The extractors set the flag from the argument's text, before any taint state
+// exists, so `cursor.execute(sql, (user,))` with `sql = "... WHERE a = ?"`
+// counted as taint in the SQL string: `sql` is a variable. The parameterised
+// query -- the safe form sinkArgShapeDangerous exists to recognise -- was
+// reported as an injection whenever the SQL was held in a variable rather than
+// written inline, which is how it is usually written. Here the state is known:
+// the flag stays set only if a variable in the first positional slot is tainted
+// now, or a source is used directly in that slot.
+//
+// It never raises the flag, and it leaves alone an extractor that set the flag
+// without recording the slot's variables, so it can only take a false positive
+// away where the first argument is provably untainted.
+//
+// Python and Java only, because "first" is not the same slot everywhere: the
+// Clojure extractor sets the flag for jdbc/query's SQL argument, which follows
+// the db handle, and slot 0 there is the handle. Java was widened when its JDBC
+// sinks were judged on the SQL argument: `jt.queryForMap(SQL, request.getX())`
+// had the flag set because the constant SQL is a variable. Other languages
+// whose extractors mean positional slot 0 may have the same false positive;
+// each needs measuring before it is widened.
+func firstArgTaintFromState(info taint.SinkArgInfo, tainted map[string]taintInfo, inline map[string]inlineOperand) taint.SinkArgInfo {
+	if !info.FirstArgTainted || len(info.PositionalVars) == 0 || len(info.PositionalVars[0]) == 0 {
+		return info
+	}
+	for _, v := range info.PositionalVars[0] {
+		if _, ok := tainted[v]; ok {
+			return info
+		}
+	}
+	for _, op := range inline {
+		if op.slot == 0 && !op.vector {
+			return info
+		}
+	}
+	info.FirstArgTainted = false
+	return info
+}
+
+// slotTaintedInState reports whether positional argument slot holds a
+// variable the taint state marks, or an inline source.
+func slotTaintedInState(info taint.SinkArgInfo, slot int, tainted map[string]taintInfo, inline map[string]inlineOperand) bool {
+	if slot < len(info.PositionalVars) {
+		for _, v := range info.PositionalVars[slot] {
+			if _, ok := tainted[v]; ok {
+				return true
+			}
+		}
+	}
+	for _, op := range inline {
+		if op.slot == slot {
+			return true
+		}
+	}
+	return false
+}
+
+func withInlineOperands(info taint.SinkArgInfo, inline map[string]inlineOperand) taint.SinkArgInfo {
+	out := info
+	out.TaintedArgVars = append([]string(nil), info.TaintedArgVars...)
+	for name, op := range inline {
+		out.TaintedArgVars = append(out.TaintedArgVars, name)
+		if op.slot == 0 && !op.vector {
+			out.FirstArgTainted = true
+		}
+	}
+	sortStrings(out.TaintedArgVars)
+	return out
+}
+
+// scanInlineSource walks an argument expression (code view, literals blanked)
+// outermost-first and returns the first catalog source reachable in it, together
+// with the sanitizer classes cleared on the path from the expression root down to
+// that source. A sanitizer call wrapping the source contributes its classes to
+// the cleared set, so os.system(shlex.quote(source())) is suppressed for command
+// injection while a bare os.system(source()) fires. Precedence mirrors
+// resolveSource: top-level calls (recursed), then attribute chains, then bare
+// identifiers (PHP superglobals). Nesting is respected by recursing only into a
+// call's own arguments, so a source is never matched outside the sanitizer that
+// wraps it.
+func (e *StructuralEngine) scanInlineSource(lang, code string) (taint.Source, map[taint.VulnClass]bool, bool) {
+	if lang == "shell" {
+		return e.scanShellInlineSource(lang, code)
+	}
+	if lang == "clojure" {
+		return e.scanClojureInlineSource(lang, code)
+	}
+	for _, c := range topLevelCalls(code) {
+		// The call itself may be a source (request.args.get(...), r.FormValue(...)).
+		if s, ok := e.sourceForChain(lang, c.callee); ok {
+			return s, map[taint.VulnClass]bool{}, true
+		}
+		// Otherwise recurse into the call's arguments; a wrapping sanitizer clears
+		// the inner source's classes.
+		if s, cleared, ok := e.scanInlineSource(lang, c.codeArgs); ok {
+			for _, class := range e.sanitizerClasses(lang, c.callee) {
+				cleared[class] = true
+			}
+			return s, cleared, true
+		}
+	}
+	// Attribute-source used directly (req.query, request.args).
+	for _, ch := range dottedChains(code) {
+		if s, ok := e.sourceForChain(lang, ch); ok {
+			return s, map[taint.VulnClass]bool{}, true
+		}
+	}
+	// Bare-identifier source (PHP superglobal read: _GET['c']).
+	for _, id := range freeIdentifiers(langPython, code) {
+		if s, ok := e.sourceForChain(lang, id); ok {
+			return s, map[taint.VulnClass]bool{}, true
+		}
+	}
+	return taint.Source{}, nil, false
+}
+
+// bindingCleared returns the sanitizer classes cleared on EVERY source in a
+// binding's expression: the intersection over all sources reachable in it of
+// the classes wrapped around each. One unwrapped source is enough to keep the
+// assignee fully tainted (`int(source('a')) + source('b')`), and a sanitizer
+// beside the source rather than around it clears nothing. An expression the
+// extractor could not carry (Expr == "") clears nothing.
+func (e *StructuralEngine) bindingCleared(lang, expr string) map[taint.VulnClass]bool {
+	var out map[taint.VulnClass]bool
+	e.walkInlineSources(lang, expr, func(_ taint.Source, cleared map[taint.VulnClass]bool) {
+		if out == nil {
+			out = make(map[taint.VulnClass]bool, len(cleared))
+			for class := range cleared {
+				out[class] = true
+			}
+			return
+		}
+		for class := range out {
+			if !cleared[class] {
+				delete(out, class)
+			}
+		}
+	})
+	if out == nil {
+		return map[taint.VulnClass]bool{}
+	}
+	return out
+}
+
+// walkInlineSources visits every catalog source reachable in an expression,
+// each with the sanitizer classes cleared on its own path from the expression
+// root. It is scanInlineSource without the first-match cut: a binding needs
+// all of its sources to decide what is cleared, a sink argument needs one.
+// Shell expansions never reach a binding this way (the shell extractor has
+// its own assignment model), so shell is not walked.
+func (e *StructuralEngine) walkInlineSources(lang, code string, visit func(taint.Source, map[taint.VulnClass]bool)) {
+	if lang == "shell" {
+		return
+	}
+	if lang == "clojure" {
+		e.walkClojureInlineSources(lang, code, visit)
+		return
+	}
+	calls, rest := topLevelCallsRest(code)
+	for _, c := range calls {
+		if s, ok := e.sourceForChain(lang, c.callee); ok {
+			visit(s, map[taint.VulnClass]bool{})
+			continue
+		}
+		wrapping := e.sanitizerClasses(lang, c.callee)
+		e.walkInlineSources(lang, c.codeArgs, func(s taint.Source, cleared map[taint.VulnClass]bool) {
+			for _, class := range wrapping {
+				cleared[class] = true
+			}
+			visit(s, cleared)
+		})
+	}
+	// Attribute-source and bare-identifier reads outside the calls: chains
+	// inside a call were already visited on the call's path, with its wrapping.
+	for _, ch := range dottedChains(rest) {
+		if s, ok := e.sourceForChain(lang, ch); ok {
+			visit(s, map[taint.VulnClass]bool{})
+		}
+	}
+	for _, id := range freeIdentifiers(langPython, rest) {
+		if s, ok := e.sourceForChain(lang, id); ok {
+			visit(s, map[taint.VulnClass]bool{})
+		}
+	}
+}
+
+// scanClojureInlineSource is scanInlineSource for Clojure: the first source
+// form reachable in the expression, outermost-first, with the classes of the
+// sanitizer heads wrapping it.
+func (e *StructuralEngine) scanClojureInlineSource(lang, code string) (taint.Source, map[taint.VulnClass]bool, bool) {
+	var (
+		found   taint.Source
+		cleared map[taint.VulnClass]bool
+		ok      bool
+	)
+	e.walkClojureInlineSources(lang, code, func(s taint.Source, cl map[taint.VulnClass]bool) {
+		if !ok {
+			found, cleared, ok = s, cl, true
+		}
+	})
+	return found, cleared, ok
+}
+
+// walkClojureInlineSources is walkInlineSources over Clojure forms. A list
+// form's head is the call: a keyword head `(:params req)` or a source symbol
+// `(System/getenv …)` IS the source; any other head is a call whose arguments
+// are walked with the head's sanitizer classes added to the wrapping, so
+// `(Integer/parseInt (:params req))` reaches the source with command
+// injection cleared and `(str "x" (:params req))` reaches it with nothing
+// cleared. A bare symbol read that is itself a catalog source
+// (`*command-line-args*`) is visited as-is. Keywords inside a vector or map
+// literal are keys, not accesses, and are not visited (see
+// clojureCollectExpr); the forms nested in a literal still are.
+func (e *StructuralEngine) walkClojureInlineSources(lang, code string, visit func(taint.Source, map[taint.VulnClass]bool)) {
+	bytes := []byte(code)
+	for _, f := range parseClojureForms(bytes, 0, len(bytes)) {
+		e.walkClojureInlineForm(lang, bytes, f, nil, visit)
+	}
+}
+
+func (e *StructuralEngine) walkClojureInlineForm(lang string, code []byte, f clojureForm, wrapping []taint.VulnClass, visit func(taint.Source, map[taint.VulnClass]bool)) {
+	emit := func(s taint.Source) {
+		cleared := make(map[taint.VulnClass]bool, len(wrapping))
+		for _, class := range wrapping {
+			cleared[class] = true
+		}
+		visit(s, cleared)
+	}
+	if f.delim == 0 {
+		atom := clojureAtomText(code, f)
+		if atom == "" || strings.HasPrefix(atom, ":") {
+			return
+		}
+		if s, ok := e.sourceForChain(lang, atom); ok {
+			emit(s)
+		}
+		return
+	}
+	if f.delim != '(' || len(f.children) == 0 {
+		for _, ch := range f.children {
+			if ch.delim != 0 {
+				e.walkClojureInlineForm(lang, code, ch, wrapping, visit)
+			}
+		}
+		return
+	}
+	head := clojureAtomText(code, f.children[0])
+	if strings.HasPrefix(head, ":") {
+		if s, ok := e.sourceForChain(lang, head); ok {
+			emit(s)
+		} else if s, ok := e.sourceForChain(lang, strings.TrimPrefix(head, ":")); ok {
+			emit(s)
+		}
+		return
+	}
+	if s, ok := e.sourceForChain(lang, clojureNormalizeCallee(head)); ok {
+		emit(s)
+		return
+	}
+	inner := append(append([]taint.VulnClass(nil), wrapping...), e.sanitizerClasses(lang, clojureNormalizeCallee(head))...)
+	for _, ch := range f.children[1:] {
+		e.walkClojureInlineForm(lang, code, ch, inner, visit)
+	}
+}
+
+// scanShellInlineSource is scanInlineSource for shell, whose sources are not
+// calls but expansions: a positional / special parameter (`$1`, `$@`) or a
+// CGI environment variable (`$QUERY_STRING`) written directly in an argument
+// word. A command substitution `$(sanitizer "$1")` wrapping one clears the
+// sanitizer's classes, mirroring the call-nesting rule of the other languages.
+func (e *StructuralEngine) scanShellInlineSource(lang, code string) (taint.Source, map[taint.VulnClass]bool, bool) {
+	rest := code
+	for _, sub := range shellCommandSubs(code) {
+		if s, cleared, ok := e.scanShellInlineSource(lang, sub.inner); ok {
+			for _, class := range e.sanitizerClasses(lang, sub.callee) {
+				cleared[class] = true
+			}
+			return s, cleared, true
+		}
+		rest = strings.Replace(rest, sub.text, "", 1)
+	}
+	for _, m := range shellPositionalMarkers(rest) {
+		if s, ok := e.cat.Source(lang, m); ok {
+			return s, map[taint.VulnClass]bool{}, true
+		}
+	}
+	for _, v := range shellNamedExpansions(rest) {
+		if s, ok := e.cat.Source(lang, v); ok {
+			return s, map[taint.VulnClass]bool{}, true
+		}
+	}
+	return taint.Source{}, nil, false
+}
+
+// topLevelCalls returns the calls at the OUTERMOST nesting level of code (each
+// with its argument text), skipping over a call's own arguments rather than
+// recursing into them. Unlike extractCalls (which flattens every nested call for
+// sink/sanitizer discovery), this preserves nesting so scanInlineSource can tell
+// a source WRAPPED by a sanitizer from one that is not. Literals are already
+// blanked, so no in-string paren confuses the scan.
+func topLevelCalls(code string) []callChain {
+	calls, _ := topLevelCallsRest(code)
+	return calls
+}
+
+// topLevelCallsRest is topLevelCalls that also returns the expression with
+// every top-level call (callee and arguments) blanked to spaces, so a caller
+// can look for attribute-chain and bare-identifier sources OUTSIDE the calls
+// without re-matching a chain that sits inside one.
+func topLevelCallsRest(code string) (calls []callChain, rest string) {
+	blanked := []byte(code)
+	i, n := 0, len(code)
+	for i < n {
+		if !isIdentStart(code[i]) {
+			i++
+			continue
+		}
+		start := i
+		for i < n && (isIdentPart(code[i]) || code[i] == '.') {
+			i++
+		}
+		chain := code[start:i]
+		j := i
+		for j < n && (code[j] == ' ' || code[j] == '\t') {
+			j++
+		}
+		if j >= n || code[j] != '(' {
+			continue // an identifier/attribute read, not a call
+		}
+		codeArgs, end := balancedArgs(code, j)
+		if callee := normalizeCallee(chain); callee != "" {
+			calls = append(calls, callChain{callee: callee, codeArgs: codeArgs, rawArgs: codeArgs})
+		}
+		for k := start; k < end; k++ {
+			blanked[k] = ' '
+		}
+		i = end // jump past the whole call: its args are NOT top-level
+	}
+	return calls, string(blanked)
+}
+
+// sanitizerClasses returns every vuln class a call neutralizes (by suffix match).
+// A partial sanitizer's classes are left out: canonicalizing a path is not, on
+// its own, a defence (see partial_sanitizer.go).
+func (e *StructuralEngine) sanitizerClasses(lang, rawCall string) []taint.VulnClass {
+	var out []taint.VulnClass
+	for _, key := range suffixKeys(rawCall) {
+		for _, class := range allVulnClasses {
+			if e.cat.IsSanitizer(lang, key, class) && !e.cat.IsPartialSanitizer(lang, key, class) {
+				out = append(out, class)
+			}
+		}
+		if len(out) > 0 {
+			return out // first matching suffix wins, like sink/source resolution
+		}
+	}
+	return out
+}
+
+// sinkArgShapeDangerous applies the catalog's per-sink argument notes to decide
+// whether a call site is a live sink given its (possibly inline-source-augmented)
+// argument shape. The caller supplies the SinkArgInfo directly so an inline
+// source used as an argument — sink(source()) — can set FirstArgTainted before
+// this gate runs. A caller with no SinkArgInfo at all treats the sink as
+// dangerous (never suppress on missing evidence); this function is only reached
+// once such info exists.
+func (e *StructuralEngine) sinkArgShapeDangerous(sink *taint.Sink, info taint.SinkArgInfo) bool {
+	switch canonicalSuffix(sink.Call) {
+	case "cursor.execute", "cursor.executemany", "connection.execute",
+		"db.execute", "session.execute", "connection.query", "db.query",
+		"pool.query", "sequelize.query",
+		// Ruby ActiveRecord / raw-SQL: a placeholder query passes the tainted
+		// value as a bind parameter (2nd+ positional) rather than interpolating it
+		// into the SQL string (1st positional), e.g. `where("id = ?", id)`.
+		"where", "find_by_sql", "exec_query", "execute",
+		"delete_by", "destroy_by", "delete_all", "update_all",
+		"select_all", "select_one", "select_value", "select_rows",
+		"pg.exec_params", "pg.async_exec_params",
+		// Perl DBI: `$dbh->do("... ?", undef, $id)` and
+		// `$dbh->prepare("... ?")` + bind pass the tainted value as a placeholder
+		// bind argument (2nd+ positional), not interpolated into the SQL string
+		// (1st positional). A bare `do`/`prepare` chain reduces to these suffixes.
+		"dbh.do", "dbh.prepare", "dbh.selectrow_array",
+		// Clojure jdbc: `(jdbc/query db ["… ?" v])` passes the tainted value in a
+		// parameterized bind VECTOR (2nd positional after the db handle) rather than
+		// concatenated into the SQL string; a `(str "… " v)` concat query interpolates
+		// it into arg 0. The suffix key for `jdbc/query` / `next.jdbc/execute!` is the
+		// whole symbol (no dots), so match those verbatim here.
+		"jdbc/query", "jdbc/execute!", "next.jdbc/execute!",
+		"clojure.java.jdbc/query", "clojure.java.jdbc/execute!",
+		// Elixir Ecto raw SQL: `Repo.query("SELECT ... $1", [id])` passes the
+		// tainted value as a bind parameter (2nd positional) instead of
+		// interpolating it into the SQL string (1st positional). Safe only when
+		// there is a 2nd+ positional arg AND the taint is not in the SQL string.
+		"Repo.query", "Repo.query!",
+		// Dart sqflite: `db.rawQuery("... ?", [id])` / `db.execute("... ?", [id])`
+		// pass the tainted value as the arguments list (2nd positional) with a `?`
+		// placeholder in the SQL string (1st positional) — the safe parameterized
+		// form. A tainted value only in the SQL string (1st positional, no args
+		// list) is the injection. Sink Calls are single-token (rawQuery/execute/…),
+		// so canonicalSuffix keys on them directly. (`execute` is already a case
+		// above, shared with the Ruby/DBI parameterized-query form.)
+		"rawQuery", "rawInsert", "rawUpdate", "rawDelete",
+		// Groovy groovy.sql.Sql: a parameterized query passes the bind values as a
+		// list/varargs in the 2nd+ positional slot — `sql.rows("... = ?", [id])` /
+		// `sql.executeQuery("... = ?", [id])` — rather than interpolating the tainted
+		// value into the SQL string (1st positional). Matched on the method suffix.
+		"rows", "executeQuery", "firstRow", "eachRow",
+		// Go's database/sql binds parameters positionally after the query
+		// string: db.Query("… WHERE id = $1", id). The driver binds id, so it is
+		// the parameterized form — and its absence here made the standard safe
+		// Go query a false positive. tp_sqlinjection.go stays a true positive
+		// because it CONCATENATES into the query string, which puts the taint in
+		// the first argument.
+		"db.Query", "db.QueryContext", "db.QueryRow", "db.QueryRowContext",
+		"db.Exec", "db.ExecContext",
+		"tx.Query", "tx.QueryContext", "tx.QueryRow", "tx.QueryRowContext",
+		"tx.Exec", "tx.ExecContext",
+		// JavaScript drivers and ORMs that bind values after the SQL string:
+		// Prisma's unsafe raw queries (`$queryRawUnsafe(sql, ...values)`),
+		// TypeORM's `query(sql, parameters)` and pg-promise. (node-postgres is
+		// recognized by its constructor; a bare client.query is also Apollo's
+		// GraphQL client.)
+		"$queryRawUnsafe", "$executeRawUnsafe",
+		"dataSource.query", "AppDataSource.query", "manager.query",
+		"entityManager.query", "queryRunner.query",
+		"db.one", "db.many", "db.any", "db.none", "db.oneOrNone",
+		"db.manyOrNone", "db.result":
+		// A call with no arguments cannot receive SQL: `pstmt.executeQuery()`
+		// runs what was prepared, and a tainted statement object was judged
+		// where it was built (prepareStatement). Reading the receiver's taint
+		// here reported every JDBC injection twice.
+		if info.ArgCount == 0 && sink.VulnClass == taint.VulnSQLInjection {
+			// (SQL only: Groovy's `"cmd ${x}".execute()` runs its receiver
+			// as a command, and there a zero-argument call is the sink.)
+			return false
+		}
+		// Parameterized query: the tainted value is passed as the params
+		// argument (2nd positional), NOT interpolated into the SQL string
+		// (1st positional). Safe only when there is more than one positional
+		// argument AND the taint is not in the first argument.
+		if info.ArgCount >= 2 && !info.FirstArgTainted {
+			return false
+		}
+		return true
+	case "prepareStatement", "prepareCall", "addBatch", "executeUpdate",
+		"queryForObject", "queryForList", "queryForMap", "queryForRowSet", "batchUpdate",
+		// JPA's createNativeQuery(sql, resultClass) and JdbcTemplate.query(sql,
+		// mapper, args...): the SQL is the first argument and nothing after it
+		// is interpolated.
+		"createNativeQuery", "jdbcTemplate.query", "jdbc.query",
+		// Java HTTP clients (SSRF): the first argument is the request's
+		// target. What follows is a URI template variable (encoded into the
+		// URL, not the host), a request body or a response type, so a tainted
+		// value there does not choose where the request goes.
+		"get.uri", "post.uri", "put.uri", "patch.uri", "delete.uri", "head.uri",
+		"options.uri", "method.uri", "newBuilder.uri", "HttpRequest.newBuilder",
+		"getForEntity", "getForObject", "postForEntity", "postForObject", "postForLocation",
+		"patchForObject", "headForHeaders", "optionsForAllow", "restTemplate.exchange",
+		"client.target", "newClient.target", "HttpClient.create", "Jsoup.connect",
+		"HttpGet", "HttpPost", "HttpPut", "HttpPatch", "HttpDelete", "HttpHead",
+		// Java expression languages and Handlebars: the expression or template
+		// is the first argument. The context, root or variable map after it is
+		// data the expression reads, never parsed.
+		"spel_parser.parseExpression", "SpelExpressionParser.parseExpression", "spel_parser.parseRaw",
+		"Ognl.getValue", "Ognl.setValue", "Ognl.parseExpression",
+		"MVEL.eval", "MVEL.evalToString", "MVEL.executeExpression", "MVEL.compileExpression",
+		"handlebars.compileInline",
+		// Java XML parsers (XXE): the document is the first argument. A
+		// SAX handler or a system ID after it is not parsed as XML.
+		"xml_dom_builder.parse", "newDocumentBuilder.parse",
+		"xml_sax_parser.parse", "newSAXParser.parse", "getXMLReader.parse",
+		"xml_stax_factory.createXMLStreamReader", "xml_stax_factory.createXMLEventReader",
+		"newInstance.createXMLStreamReader", "newInstance.createXMLEventReader",
+		"newFactory.createXMLStreamReader", "newFactory.createXMLEventReader",
+		// libxmljs with noent (XXE): the document is the first argument; the
+		// second is the options object.
+		"xxe_noent_parser.parse":
+		// JDBC and Spring JdbcTemplate: the SQL string is the first argument;
+		// everything after it is bind parameters or a row mapper, which is
+		// the safe parameterized form. A zero-argument executeUpdate() runs a
+		// statement prepared -- and judged -- earlier.
+		return info.FirstArgTainted
+	case "subprocess.run", "subprocess.call", "subprocess.Popen",
+		// check_output takes the same (args-vector | string, shell=) shape as
+		// its siblings and was simply missing from this list, so
+		// `subprocess.check_output(["git", "log", tainted])` — a safe argv exec
+		// — reported a command injection while the identical call through
+		// subprocess.run did not. Found on httpie, where it is the only taint
+		// finding in the repository and is not an injection.
+		"subprocess.check_output",
+		// child_process.execFile is deliberately NOT here. It looks like spawn's
+		// shape — (file, args[]), no shell — but adding it measurably traded a
+		// false positive for a false NEGATIVE: `execFile("sh", ["-c", tainted])`
+		// runs a shell as the program, and the exemption silenced it. The same
+		// hole exists for the spawn entry above and predates this list; it is
+		// left alone rather than widened, because a missed injection costs more
+		// than a reported safe call.
+		"child_process.spawn",
+		// Go's exec.Command takes (program, args...) — an arg vector by
+		// construction, never a shell unless the program is one. Its absence
+		// here made `exec.Command("ls", "-la", dir)` with a tainted dir a false
+		// positive, which is the standard safe form in every Go service.
+		// tp_cmdinjection.go stays a true positive because it runs
+		// exec.Command("sh", "-c", …) — caught by the ShellProgram guard below.
+		"exec.Command", "exec.CommandContext":
+		// An arg-vector exec (list/array first arg) without shell=True is safe.
+		// We approximate "arg vector" as: shell not True and the first argument
+		// is not a bare tainted string (FirstArgTainted false means the command
+		// is a list literal or constant). shell=True always re-arms it.
+		if info.ShellTrue {
+			return true
+		}
+		// …unless the PROGRAM is itself a shell. The exemption rests on the
+		// premise that a tainted value passed as its own argv element is never
+		// parsed by a shell, and `run(["sh", "-c", cmd])` is exactly how that
+		// premise fails — it is also the ordinary way a command line is executed
+		// through an argv-taking API. Measured before this guard: five of six
+		// shell-program injections across subprocess.* and spawn were silenced,
+		// which is the classic injection the exemption was never meant to cover.
+		if info.ShellProgram {
+			return true
+		}
+		if !info.FirstArgTainted {
+			return false
+		}
+		return true
+	case "printf", "vprintf":
+		// C/C++ format-string sink (CWE-134): the vulnerability is a TAINTED FORMAT
+		// STRING — `printf(user)` — not a tainted VALUE with a fixed format —
+		// `printf("%s", user)`, which is SAFE. For printf the format is the first
+		// argument, so danger requires the taint to be in arg 0. A fixed format
+		// literal (arg 0 is a string literal, blanked in the code view) leaves
+		// FirstArgTainted false and is correctly suppressed. (Shell uses `printf`
+		// as a %q SANITIZER, not a sink, so it never resolves here for shell.)
+		return info.FirstArgTainted
+	case "sh", "bash":
+		// Two sink families share the `sh`/`bash` key:
+		//   - The shell/bash INTERPRETER `sh -c "$user"` / `bash -c "$user"`, a
+		//     command-injection sink where a tainted string is run as a command
+		//     line. The extractor flags `-c` via ShellTrue; a bare `bash script.sh`
+		//     (running a file) carries no `-c` and is not a sink.
+		//   - The Jenkins pipeline `sh("cmd ${x}")` / `bat("cmd ${x}")` STEP, whose
+		//     sole (first) argument IS the command line executed by a shell — so a
+		//     tainted first argument is command injection regardless of any `-c`.
+		// Firing on ShellTrue OR a tainted first argument covers both without a
+		// language discriminator: a quoted/validated shell file invocation leaves
+		// both false and is still suppressed.
+		return info.ShellTrue || info.FirstArgTainted
+	case "xpath", "etree.XPath", "etree.XPathEvaluator", "elementpath.Selector",
+		// Java: XPath.evaluate(expression, item) and XPath.compile(expression).
+		"xpath_object.evaluate", "xpath_object.compile":
+		// The query is the first argument. XPath variables are passed as
+		// keywords -- `root.xpath("//u[@id=$id]", id=v)` -- and bound by the
+		// engine, never parsed as XPath, so a taint that reaches only them is
+		// the safe parameterized form.
+		return info.FirstArgTainted
+	case "http.ServeFile":
+		// ServeFile(w, r, name): the request is an argument, so it is tainted
+		// on every call; only a tainted NAME is a traversal.
+		return positionalSlotTainted(info, 2)
+	case "elementpath.select", "elementpath.iter_select":
+		// select(root, path, ...): the document is arg 0 and may well be
+		// user-supplied XML; the injection is a tainted PATH, arg 1.
+		return positionalSlotTainted(info, 1)
+	case "make_response", "HttpResponse":
+		// The body is the first positional argument, or the first element of
+		// a (body, status, headers) tuple; a tainted header is not XSS.
+		return responseBodyTainted(info)
+	case "setTimeout", "setInterval":
+		// A timer runs its first argument as CODE only when that argument is a
+		// string. A function literal is the ordinary form -- the callback body
+		// reads tainted variables all the time, and the extractor lists them as
+		// arguments of the timer call because textually they are -- and it
+		// compiles nothing. The catalog note says "only when the first argument
+		// is a string, not a function"; this is where that is enforced.
+		return info.FirstArgTainted && !firstArgIsFunctionLiteral(info)
+	default:
+		return true
+	}
+}
+
+// responseBodyTainted reports whether a tainted variable is in a response
+// constructor's body argument.
+func responseBodyTainted(info taint.SinkArgInfo) bool {
+	if len(info.PositionalArgs) == 0 {
+		return false
+	}
+	body := strings.TrimSpace(info.PositionalArgs[0])
+	if strings.HasPrefix(body, "(") {
+		body = firstTupleElement(body[1:])
+	}
+	for _, id := range identRe.FindAllString(body, -1) {
+		if slices.Contains(info.TaintedArgVars, id) {
+			return true
+		}
+	}
+	return false
+}
+
+// firstTupleElement returns the text of a tuple's first element, given the
+// text after its opening parenthesis.
+func firstTupleElement(s string) string {
+	depth := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			if depth == 0 {
+				return s[:i]
+			}
+			depth--
+		case ',':
+			if depth == 0 {
+				return s[:i]
+			}
+		}
+	}
+	return s
+}
+
+var identRe = regexp.MustCompile(`[A-Za-z_]\w*`)
+
+// positionalSlotTainted reports whether a tainted variable is read in the
+// given positional argument slot of the call.
+func positionalSlotTainted(info taint.SinkArgInfo, slot int) bool {
+	if slot >= len(info.PositionalVars) {
+		return false
+	}
+	for _, v := range info.PositionalVars[slot] {
+		if slices.Contains(info.TaintedArgVars, v) {
+			return true
+		}
+	}
+	return false
+}
+
+// firstArgIsFunctionLiteral reports whether the code view of the first
+// positional argument is a JavaScript function expression: `function (…) {`,
+// `async function`, `async (…) =>`, `(…) =>`, or `x =>`.
+func firstArgIsFunctionLiteral(info taint.SinkArgInfo) bool {
+	if len(info.PositionalArgs) == 0 {
+		return false
+	}
+	arg := strings.TrimSpace(info.PositionalArgs[0])
+	arg = strings.TrimPrefix(arg, "async")
+	arg = strings.TrimSpace(arg)
+	if strings.HasPrefix(arg, "function") {
+		return true
+	}
+	return jsArrowHeadRe.MatchString(arg)
+}
+
+var jsArrowHeadRe = regexp.MustCompile(`^(?:\([^()]*\)|[A-Za-z_$][\w$]*)\s*=>`)
+
+// lookupSinkArg finds the SinkArgInfo for rawCall on st, matching by suffix so
+// the extractor's full-chain key resolves against the canonical sink call.
+func lookupSinkArg(st *taint.Statement, rawCall string) (taint.SinkArgInfo, bool) {
+	if st.SinkArgs == nil {
+		return taint.SinkArgInfo{}, false
+	}
+	if info, ok := st.SinkArgs[rawCall]; ok {
+		return info, true
+	}
+	for _, key := range suffixKeys(rawCall) {
+		if info, ok := st.SinkArgs[key]; ok {
+			return info, true
+		}
+	}
+	return taint.SinkArgInfo{}, false
+}
+
+// canonicalSuffix returns the shortest catalog-facing suffix used to key the
+// argument-shape switch (the last two dotted segments, e.g. cursor.execute).
+func canonicalSuffix(call string) string {
+	keys := suffixKeys(call)
+	// Prefer a two-segment suffix when present (obj.method); otherwise the whole.
+	for _, k := range keys {
+		if dots(k) == 1 {
+			return k
+		}
+	}
+	return call
+}
+
+// dots counts the '.' separators in s.
+func dots(s string) int {
+	n := 0
+	for i := 0; i < len(s); i++ {
+		if s[i] == '.' {
+			n++
+		}
+	}
+	return n
+}
+
+// allVulnClasses is every class, taken from the catalog package so a class
+// added there is never missing here.
+var allVulnClasses = taint.AllVulnClasses()
+
+// sortFlows orders flows deterministically by sink line, then source line, then
+// sink call — matching the foundation stub's ordering so downstream consumers
+// see one stable order regardless of which engine produced the flows.
+func sortFlows(flows []taint.Flow) {
+	sort.SliceStable(flows, func(i, j int) bool {
+		a, b := flows[i], flows[j]
+		if a.SinkLine != b.SinkLine {
+			return a.SinkLine < b.SinkLine
+		}
+		if a.SourceLine != b.SourceLine {
+			return a.SourceLine < b.SourceLine
+		}
+		return a.SinkCall < b.SinkCall
+	})
+}
+
+// suppression builds the record of a flow the engine refused to report.
+//
+// One constructor rather than a literal at each drop site, so every suppression
+// carries the same fields. A record missing its location or class is one nobody
+// can check, and the sites that build these are the sites least likely to be
+// looked at again.
+func suppression(lang string, unit *taint.Unit, st *taint.Statement, sink *taint.Sink,
+	rawCall, sourceVar, reason string) taint.Suppression {
+	return taint.Suppression{
+		Sink:      sink.Call,
+		RuleID:    sink.RuleID,
+		SinkCall:  rawCall,
+		SinkLine:  st.Line,
+		FilePath:  unit.FilePath,
+		FuncName:  unit.FuncName,
+		Language:  lang,
+		SourceVar: sourceVar,
+		Class:     string(sink.VulnClass),
+		Reason:    reason,
+	}
+}
+
+// weakMerge is the state after a conditional assignment: the variable holds
+// either the old value or the new one. It stays tainted from the old source,
+// and a class counts as cleared only if BOTH paths cleared it -- a sanitizer
+// that may not have run neutralises nothing.
+func weakMerge(old, updated taintInfo) taintInfo {
+	merged := cloneTaintInfo(old)
+	cleared := map[taint.VulnClass]bool{}
+	for class, ok := range old.cleared {
+		if ok && updated.cleared[class] {
+			cleared[class] = true
+		}
+	}
+	merged.cleared = cleared
+	// Either value may be the one that reaches the sink; the one built into
+	// SQL text is.
+	merged.sqlBuilt = old.sqlBuilt || updated.sqlBuilt
+	merged.throughCall = old.throughCall || updated.throughCall
+	return merged
+}
+
+// extractUnitsFn is extractUnits, swappable so a test can make it panic.
+var extractUnitsFn = extractUnitsAt
+
+// extractPanics counts files whose extraction panicked and was abandoned.
+var extractPanics atomic.Int64
+
+// ExtractPanics reports how many files' extraction has panicked in this
+// process, so a caller can surface the loss rather than hide it.
+func ExtractPanics() int64 { return extractPanics.Load() }
+
+// slotVars returns the variables, and inline sources, in one argument slot.
+func slotVars(info taint.SinkArgInfo, slot int, inline map[string]inlineOperand) []string {
+	var out []string
+	if slot < len(info.PositionalVars) {
+		out = append(out, info.PositionalVars[slot]...)
+	}
+	for name, op := range inline {
+		if op.slot == slot {
+			out = append(out, name)
+		}
+	}
+	sortStrings(out)
+	return out
+}
+
+// sinkValueSlot is, for the sinks whose signatures are known, the positional
+// argument that carries the dangerous value: the URL of an HTTP client call,
+// the path of a file call. A tainted value elsewhere -- a header, the data
+// written -- is not the vulnerability; `fs.writeFileSync(path, body)` with a
+// downloaded body was reported as path traversal. A sink not listed keeps the
+// any-argument rule.
+var sinkValueSlot = map[string]int{
+	// Paths: the first argument of the file calls.
+	"fs.writeFile": 0, "fs.writeFileSync": 0, "fs.appendFile": 0, "fs.appendFileSync": 0,
+	"fs.readFile": 0, "fs.readFileSync": 0, "fs.createReadStream": 0, "fs.createWriteStream": 0,
+	"fs.promises.readFile": 0, "fs.promises.writeFile": 0, "fs.unlink": 0, "fs.unlinkSync": 0,
+	"file_put_contents": 0, "file_get_contents": 0, "fopen": 0, "readfile": 0,
+	"File.WriteAllText": 0, "File.ReadAllText": 0, "File.ReadAllBytes": 0, "File.Open": 0,
+	"os.WriteFile": 0, "ioutil.WriteFile": 0, "os.OpenFile": 0, "os.Create": 0,
+	// Java NIO and java.io: the path is the first argument, the data after it.
+	"Files.write": 0, "Files.writeString": 0, "Files.newOutputStream": 0, "Files.newBufferedWriter": 0,
+	"FileOutputStream": 0, "FileWriter": 0,
+	// Java templates: Velocity's evaluate(context, writer, logTag, template)
+	// and FreeMarker's new Template(name, source, cfg). The context or model
+	// holds data; only the template source is parsed.
+	"Velocity.evaluate": 3, "velocity_engine.evaluate": 3, "freemarker.template.Template": 1,
+	// Swift: createFile(atPath:contents:) -- the data written is not the path.
+	"createFile.atPath": 0,
+	// Not a bare `open`: Python's takes the path first, Perl's third.
+	// URLs.
+	// Python
+	"requests.get": 0, "requests.post": 0, "requests.put": 0, "requests.patch": 0,
+	"requests.delete": 0, "requests.head": 0, "requests.options": 0,
+	"requests.request": 1, "urllib.request.urlopen": 0, "urlopen": 0,
+	"httpx.get": 0, "httpx.post": 0, "httpx.put": 0, "httpx.delete": 0, "httpx.request": 1,
+	// JavaScript
+	"needle.get": 0, "needle.post": 0, "needle.put": 0, "needle.patch": 0, "needle.delete": 0, "needle.head": 0,
+	"fetch": 0, "axios.get": 0, "axios.post": 0, "axios.put": 0, "axios.patch": 0, "axios.delete": 0, "axios.head": 0,
+	"http.get": 0, "https.get": 0,
+	// Go
+	"http.Get": 0, "http.Post": 0, "http.Head": 0, "http.NewRequest": 1,
+	// C# / Ruby
+	"HttpClient.GetAsync": 0, "GetAsync": 0, "WebClient.DownloadString": 0, "DownloadString": 0,
+	"HTTParty.get": 0, "Faraday.get": 0, "URI.open": 0,
+}
+
+// sinkValueKeyword is the name by which a sink's value slot may be passed
+// instead of by position: Python's HTTP clients all accept `url=`.
+// Python's HTTP clients all accept `url=`; axios's config object carries the
+// URL as its `url` property, against an optional `baseURL`.
+var sinkValueKeyword = map[string][]string{
+	"requests.get": {"url"}, "requests.post": {"url"}, "requests.put": {"url"}, "requests.patch": {"url"},
+	"requests.delete": {"url"}, "requests.head": {"url"}, "requests.options": {"url"}, "requests.request": {"url"},
+	"httpx.get": {"url"}, "httpx.post": {"url"}, "httpx.put": {"url"}, "httpx.patch": {"url"},
+	"httpx.delete": {"url"}, "httpx.head": {"url"}, "httpx.request": {"url"},
+	"urllib.request.urlopen": {"url"}, "urlopen": {"url"}, "aiohttp.ClientSession.get": {"url"},
+	"axios": {"url", "baseURL"}, "axios.request": {"url", "baseURL"},
+}
+
+// keywordValue reports whether the call passes the sink's value slot by name,
+// and the variables in that argument: the caller reports only those, so a
+// fixed url= beside a tainted body is no finding. A literal url= has no
+// variables and gives (nil, true): nothing in it can carry a request value.
+// A value with no variable but a call in it (an inline source) gives
+// ok false, leaving the call to its existing treatment.
+func keywordValue(sink *taint.Sink, info taint.SinkArgInfo, hasInfo bool) (vars []string, ok bool) {
+	names, known := sinkValueKeyword[sink.Call]
+	if !known || !hasInfo {
+		return nil, false
+	}
+	for _, kw := range names {
+		val, given := info.KeywordArgs[kw]
+		if !given {
+			continue
+		}
+		ok = true
+		if len(info.KeywordVars[kw]) == 0 && strings.Contains(val, "(") {
+			return nil, false
+		}
+		vars = append(vars, info.KeywordVars[kw]...)
+	}
+	return vars, ok
+}
+
+// handingOnCalls are the calls whose result carries their argument's text on:
+// string formatting, joining and trimming, case changes, conversions to a
+// string, a builder's append. A value bound through anything else -- a query,
+// a serializer, a lookup, split() -- is a different value that may still
+// depend on the argument, which the forward pass keeps tainted and a summary
+// does not hand to a caller.
+var handingOnCalls = map[string]bool{
+	"format": true, "Format": true, "sprintf": true, "Sprintf": true, "formatted": true,
+	"join": true, "Join": true, "concat": true, "replace": true, "replaceAll": true,
+	"strip": true, "lstrip": true, "rstrip": true, "trim": true, "trimStart": true, "trimEnd": true,
+	"TrimSpace": true, "lower": true, "upper": true, "toLowerCase": true, "toUpperCase": true,
+	"ToLower": true, "ToUpper": true, "toString": true, "ToString": true, "valueOf": true,
+	"str": true, "String": true, "append": true, "encode": true, "decode": true,
+}
+
+// handsOn reports a statement whose every call hands its argument on (see
+// handingOnCalls); a statement with no call does.
+func handsOn(calls []string) bool {
+	for _, c := range calls {
+		name := c
+		if i := strings.LastIndexByte(c, '.'); i >= 0 {
+			name = c[i+1:]
+		}
+		if !handingOnCalls[name] {
+			return false
+		}
+	}
+	return true
+}

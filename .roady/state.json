@@ -1,0 +1,1376 @@
+{
+  "project_id": "nox",
+  "version": 297,
+  "task_states": {
+    "task-1": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "Go module initialized, directory structure created, golangci-lint configured, Makefile with build/test/lint/run/clean/check targets, .gitignore added. Build/test/vet all pass."
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-10": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "Dependency scanner fully implemented in core/analyzers/deps/ with 4 lockfile parsers (Go, npm, Python, Ruby), PackageInventory, ScanArtifacts integration, and 21 passing tests. OSV API calls deferred as follow-up."
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-100": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "Measured, no change needed: discovery opens no files (stat-only walk, 0.15-0.42 s on vercel/ai, llama_index, crewAI, 1-4% of a scoped scan); analyzers outside the scope never read their files since #786"
+      ],
+      "started_at": "2026-10-01T12:40:14.372087+02:00",
+      "completed_at": "2026-10-01T12:40:14.38748+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-101": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "PR #786 (findings.json, SARIF, summary, MCP) and #787 (report.html) merged"
+      ],
+      "started_at": "2026-10-01T11:18:17.648591+02:00",
+      "completed_at": "2026-10-01T11:30:54.645908+02:00",
+      "elapsed_minutes": 12
+    },
+    "task-102": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "Measured, not built: os.ReadFile 4.2% and bytes.ToLower 0.8% of llama_index scan CPU; sharing reads across concurrent analyzers would hold contents until the slowest finishes, the retention #789 removed (3.6 -\u003e 1.3 GB)"
+      ],
+      "started_at": "2026-10-01T12:40:14.405085+02:00",
+      "completed_at": "2026-10-01T12:40:14.420194+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-103": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "PR #788 merged: --only secrets 27 s (gitleaks 73 s, TruffleHog 10 s), --only code 33 s (Semgrep 141 s), full 93 s offline, load-gated; scopes documented in docs/usage.md (#786)"
+      ],
+      "started_at": "2026-10-01T12:40:14.437115+02:00",
+      "completed_at": "2026-10-01T12:40:14.451512+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-104": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "PR #791 merged as 7733c3c: online deps CPU 79 s -\u003e 7.8 s on llama_index (reach.Detect on 580 MB of lockfiles, waiver regex); online total 193 -\u003e 110 s, re-measured load-gated in #792. Remaining: intelligence-service latency ~11 s per batch, batches sequential (nox-core)"
+      ],
+      "started_at": "2026-10-01T15:17:02.897267+02:00",
+      "completed_at": "2026-10-01T17:14:17.623767+02:00",
+      "elapsed_minutes": 117
+    },
+    "task-105": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "PR #796 merged as 2df9fa3: llama_index peak RSS 1,311 -\u003e 790 MB (Semgrep 968 MB), findings identical on seven repos"
+      ],
+      "started_at": "2026-10-03T10:50:34.820024+02:00",
+      "completed_at": "2026-10-03T11:19:47.665384+02:00",
+      "elapsed_minutes": 29
+    },
+    "task-11": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "CycloneDX 1.5 and SPDX 2.3 SBOM generators implemented in core/report/sbom/ with PURL generation for all ecosystems, deterministic output, WriteToFile support, and 17 passing tests"
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-12": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "IaC analyzer implemented in core/analyzers/iac/ with 10 rules (3 Docker, 3 Terraform, 4 Kubernetes) and 20 passing tests including false positive prevention and file pattern filtering"
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-13": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "AI security analyzer implemented in core/analyzers/ai/ with 8 rules (prompt injection, MCP tool exposure, insecure logging, unpinned models) plus AI inventory extractor with MCP config parsing, prompt/agent detection, JSON serialization. 25 passing tests."
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-14": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "commit f51779f - feat: implement MCP server with scan tools and artifact resources"
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-15": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "commit 14fe7d9 — feat: implement agent-assist module with LLM-powered finding explanations. assist/ package with Provider interface, OpenAI provider, Explainer orchestrator with batching, CLI explain command, 16 new tests all passing."
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-16": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "commit 45c238d: feat: define protobuf plugin interface with gRPC service contract"
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-17": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "commit d9ed482: feat: implement plugin host runtime with safety policy and type conversion"
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-18": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "commit d9ed482: safety engine is part of plugin host runtime (rate limiting, redaction, read-only enforcement, bandwidth limits)"
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-19": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "sdk/ package complete: types.go, manifest.go, response.go, server.go, conformance.go with full test coverage. Not yet committed."
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-2": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "GitHub Actions CI workflow created at .github/workflows/ci.yml with Go 1.23, golangci-lint, make check, make build"
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-20": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "commit 80085c5: feat: bridge MCP server to plugin host for agent-accessible plugin tools"
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-21": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "commit ca7e84b — registry client with semver resolution and file caching"
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-22": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "commit d9be4b6: registry/oci/ subpackage with Store, Fetch, GC, platform matching, tar.gz extraction with path traversal protection, mirror support, content-addressed sharded cache, and 30 passing tests."
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-23": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "Implemented registry/trust/ subpackage: trust.go (TrustLevel, TrustViolation, VerifyResult), digest.go (SHA-256 parsing/verification), signature.go (Ed25519 verification with raw+PKIX PEM), keyring.go (JSON keyring with atomic writes), policy.go (Default/Enterprise/Permissive presets), verify.go (Verifier orchestrator with functional options). 45 tests passing, stdlib-only, zero new dependencies."
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-24": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "commit c794f43 — feat: implement CLI plugin and registry management commands. cli/plugin_cmd.go (search, info, install, update, list, remove, call) and cli/registry_cmd.go (add, list, remove) with full test coverage."
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-25": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "commit e262762 — feat: integrate plugin capability discovery into assist module. PluginSource interface, HostAdapter, enrichment tools, CLI --plugin-dir/--enrich flags, 15 new tests all passing."
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-26": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "All 19 git tests pass including 8 WalkHistory tests (BasicTraversal, MaxDepth, SinceBookmark, EmptyRepo, DeletedFiles, BinaryFilesSkipped, CallbackError, ModifiedFiles)"
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-27": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "RunHistoryScan implemented in core/scan.go with 7 tests (DetectsSecretInHistory, EmptyRepo, MaxDepth, CleanHistory, MultipleCommitsAccumulate, NotAGitRepo, ResultHasRules). CLI flags --history and --history-depth added. All 30+ test suites pass."
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-28": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "EntropyMatcher fully implemented in core/rules/entropy.go with 16+ tests. Registered in matcher registry."
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-29": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "3 entropy-based rules (SEC-161/162/163) added to builtinEntropyRules() in core/analyzers/secrets/rules.go. Integrated end-to-end: engine dispatches to EntropyMatcher via matcher registry. Tests updated: rule count (163), positive match examples, compile test skips entropy rules. All 14 secrets tests pass."
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-3": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "Canonical findings model implemented in core/findings/ with Finding, FindingSet, Location types, SHA-256 fingerprinting, deduplication, deterministic sorting. 11 tests all passing."
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-30": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "Fully implemented: install/uninstall/status subcommands, hook script generation, --severity-threshold flag, .pre-commit-hooks.yaml, staged scan mode via --staged flag and RunStagedScan(). 21 passing tests."
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-31": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "--staged flag in scan command (cli/main.go:211), RunStagedScan (core/scan.go:289), RunStagedScanWithOptions (core/scan.go:294), tests for no-git-repo error, protect command integration. All passing."
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-32": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "--rules flag in scan (cli/main.go:114), diff (cli/diff_cmd.go:22). rules_dir in .nox.yaml (core/config.go:47). loadCustomRules in core/scan.go handles file/dir. Validation: duplicate IDs, invalid YAML, missing fields all tested. 15+ tests in cli/custom_rules_test.go, 7 tests in core/scan_test.go for custom rules."
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-33": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "3e3c7a4 — proto schema: Graph, Enrichment, ScanContext messages in types.proto/plugin.proto"
+      ],
+      "started_at": "2026-02-17T21:48:04.000449+01:00",
+      "completed_at": "2026-02-17T21:48:10.337916+01:00",
+      "elapsed_minutes": 0
+    },
+    "task-34": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "3e3c7a4 — core/graph/graph.go, core/findings/enrichment.go, core/scan.go with tests"
+      ],
+      "started_at": "2026-02-17T21:48:17.723291+01:00",
+      "completed_at": "2026-02-17T21:48:22.428858+01:00",
+      "elapsed_minutes": 0
+    },
+    "task-35": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "3e3c7a4 — plugin/convert.go with roundtrip and nil-safety tests in convert_test.go"
+      ],
+      "started_at": "2026-02-17T21:48:31.657752+01:00",
+      "completed_at": "2026-02-17T21:48:37.290128+01:00",
+      "elapsed_minutes": 0
+    },
+    "task-36": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "3e3c7a4 — plugin/host.go InvokePostScan, MergeResults, estimateResponseSize with tests in host_test.go"
+      ],
+      "started_at": "2026-02-17T21:48:46.505486+01:00",
+      "completed_at": "2026-02-17T21:48:51.246439+01:00",
+      "elapsed_minutes": 0
+    },
+    "task-37": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "3e3c7a4 — sdk/response.go (GraphBuilder, EnrichmentBuilder), sdk/manifest.go (ToolWithContext), sdk/types.go, sdk/request.go with tests"
+      ],
+      "started_at": "2026-02-17T21:48:18.058975+01:00",
+      "completed_at": "2026-02-17T21:48:23.445073+01:00",
+      "elapsed_minutes": 0
+    },
+    "task-38": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "3e3c7a4 — sdk/conformance.go graph/enrichment validation, conformance_test.go with graph and enrichment tests"
+      ],
+      "started_at": "2026-02-17T21:48:32.133353+01:00",
+      "completed_at": "2026-02-17T21:48:38.428283+01:00",
+      "elapsed_minutes": 0
+    },
+    "task-39": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "plugins/nox-plugin-taint-analysis/callgraph.go (Phase 9c interprocedural ✓)"
+      ],
+      "started_at": "2026-05-09T11:39:10.186664+02:00",
+      "completed_at": "2026-05-09T11:39:20.280964+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-4": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "File discovery engine implemented in core/discovery/ with Walker, ClassifierRegistry, DefaultClassifier, gitignore support. 24 tests all passing."
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-40": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "Architecture substitution: regex extraction for Python/JS/TS imports + calls (plugins/nox-plugin-taint-analysis/text_callgraph.go, text_analyzer.go) instead of tree-sitter. Tradeoff: simpler dep, no CGo, sufficient accuracy for current sources/sinks. Tree-sitter upgrade tracked as future task if precision becomes blocker."
+      ],
+      "started_at": "2026-05-09T11:41:15.476852+02:00",
+      "completed_at": "2026-05-09T11:41:22.039053+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-41": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "Nox-HQ/nox-plugin-reachability (Phase 7b ✓): ToolWithContext on core-analysis track, REACH-001/002/003, import extraction Go/Python/JS, PyPI name map ~15 entries, 19 tests, ~550 LOC."
+      ],
+      "started_at": "2026-05-09T11:41:24.925061+02:00",
+      "completed_at": "2026-05-09T11:41:30.144626+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-42": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "Nox-HQ/nox-plugin-reachability: 19 tests including conformance, integration with mock VULN findings, 3 verdicts (REACH-001 unreachable/info, 002 reachable/high, 003 undetermined/low)."
+      ],
+      "started_at": "2026-05-09T11:41:34.855742+02:00",
+      "completed_at": "2026-05-09T11:41:42.20565+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-43": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "core/analyzers/iac/tfplan.go: schema extended with DataResources, ModuleCalls, depends_on. core/analyzers/iac/tfgraph.go: data sources + nested module_calls walked recursively, edges split into EdgeKindReferences (expression refs) vs EdgeKindDependsOn (depends_on block), node Properties expose mode and module path. 4 new tests (data source, depends_on edge kind, child module, modulePath helper); full IaC suite + all 35 packages green."
+      ],
+      "started_at": "2026-05-09T07:37:28.060445+02:00",
+      "completed_at": "2026-05-09T07:39:35.856235+02:00",
+      "elapsed_minutes": 2
+    },
+    "task-44": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "core/analyzers/iac/tfgraph.go IAC-366–369 (Phase 7a ✓)"
+      ],
+      "started_at": "2026-05-09T11:39:24.006117+02:00",
+      "completed_at": "2026-05-09T11:39:27.952889+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-45": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "Architecture decision: cross-resource graph rules live in core/analyzers/iac/tfgraph.go (IAC-366–369) not separate plugin. BuildResourceGraph() exported. 23 tests in tfgraph_test.go. Tighter integration with native IaC analyzer over plugin boundary."
+      ],
+      "started_at": "2026-05-09T11:39:54.967438+02:00",
+      "completed_at": "2026-05-09T11:40:05.1475+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-46": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "plugins/nox-plugin-taint-analysis/sinks.go, TAINT-001–007 (Phase 7c ✓)"
+      ],
+      "started_at": "2026-05-09T11:39:10.947681+02:00",
+      "completed_at": "2026-05-09T11:39:20.91475+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-47": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "plugins/nox-plugin-taint-analysis (Phase 9c interprocedural ✓): CallGraph + TaintContext, max depth 3, callgraph.go + text_callgraph.go, TAINT-006/007 cross-function SQLi/CMDi, 45 tests ~3070 LOC."
+      ],
+      "started_at": "2026-05-09T11:41:25.251783+02:00",
+      "completed_at": "2026-05-09T11:41:32.287687+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-48": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "plugins/nox-plugin-taint-analysis: TestTrackConformance(TrackCoreAnalysis), TestConformance, 45 tests total, plugin binary builds (Makefile + main.go)."
+      ],
+      "started_at": "2026-05-09T11:41:35.237757+02:00",
+      "completed_at": "2026-05-09T11:41:43.658106+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-49": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "assist/ extended into shared LLM provider abstraction. New: anthropic.go (HTTP-based Messages API client), ollama.go (factory wrapping OpenAI-compat /v1), resolve.go (NOX_AI_PROVIDER/API_KEY/MODEL/BASE_URL/TEMPERATURE env-driven factory), triage.go (BuildTriagePrompt with system+user templates and JSON schema constraint). openai.go gained WithTemperature option (param.Opt[float64]). 14 new tests cover Anthropic happy path/error/missing-key, ResolveProvider 6 paths (defaults, missing key, anthropic w/ temp, ollama→OpenAI client, unsupported, bad temp), triage prompt structure + omit-empty. Full repo: 35 packages green."
+      ],
+      "started_at": "2026-05-09T07:41:58.987274+02:00",
+      "completed_at": "2026-05-09T07:47:51.726079+02:00",
+      "elapsed_minutes": 5
+    },
+    "task-5": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "YAML rule engine implemented in core/rules/ with Rule, RuleSet, loader (YAML), RegexMatcher, Engine.ScanFile. 23 tests all passing. Uses gopkg.in/yaml.v3."
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-50": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "Nox-HQ/nox-plugin-triage-agent (Phase 7d ✓, TRIAGE-001–004 + AI pass)"
+      ],
+      "started_at": "2026-05-09T11:39:24.33754+02:00",
+      "completed_at": "2026-05-09T11:39:29.688975+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-51": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "assist/history.go: TriageHistory JSON store at .nox/triage-history.json (configurable). Fingerprint+ContextHash key, atomic Save (temp+rename, mkdir-p), Load tolerates missing file. Similar(ruleID, n) returns recent decisions for few-shot prompts (FewShotExamples renders). Export sorts stable by RuleID then DecidedAt. Import merges with newer-wins by DecidedAt. 13 tests pass, race-clean."
+      ],
+      "started_at": "2026-05-09T11:51:28.015963+02:00",
+      "completed_at": "2026-05-09T11:51:35.011238+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-52": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "Nox-HQ/nox-plugin-triage-agent: 20 tests (9 AI + 11 deterministic), RunForTrack(TrackAgentAssistance), graceful degradation when LLM fails (ai_triage_error metadata)."
+      ],
+      "started_at": "2026-05-09T11:39:54.753438+02:00",
+      "completed_at": "2026-05-09T11:40:02.685671+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-53": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "plugins/nox-plugin-k8s-runtime/scanner.go (Phase 7e ✓, KRUNT-001–008, 37 tests)"
+      ],
+      "started_at": "2026-05-09T11:39:09.919086+02:00",
+      "completed_at": "2026-05-09T11:39:19.153293+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-54": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "plugins/nox-plugin-k8s-runtime/scanner.go: 8 rules KRUNT-001 root, 002 priv, 003 host-NS, 004 no-netpol, 005 no-limits, 006 unpinned-image, 007 SA-token, 008 caps. effectiveSecurityContext merges pod+container. 37 tests."
+      ],
+      "started_at": "2026-05-09T11:39:54.318785+02:00",
+      "completed_at": "2026-05-09T11:40:00.195792+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-55": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "plugins/nox-plugin-k8s-runtime/drift.go (new tool \"drift\"). KDRIFT-001 image, KDRIFT-002 limits, KDRIFT-003 securityContext regression, KDRIFT-004 unmanaged. Multi-doc YAML loader (Pod/Deployment/StatefulSet/DaemonSet), owner-ref workload identity (ReplicaSet → Deployment trim). 9 new tests, 46 total in plugin. Less-restrictive-only diffing for SC (tightening != drift)."
+      ],
+      "started_at": "2026-05-09T11:41:35.682022+02:00",
+      "completed_at": "2026-05-09T11:48:50.453907+02:00",
+      "elapsed_minutes": 7
+    },
+    "task-56": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "plugin binary builds (go build ./...), TestConformance + TestTrackConformance(TrackDynamicRuntime) pass. Both \"scan\" and \"drift\" tools exposed via manifest. 46 tests pass."
+      ],
+      "started_at": "2026-05-09T11:48:50.613317+02:00",
+      "completed_at": "2026-05-09T11:48:54.90989+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-57": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "Implemented plugin scaffolding under plugins/nox-plugin-remediate with plan_code/apply_code/verify_code handlers, deterministic patch engine and guardrails, fixture harness layout, and passing tests via `go test ./...` in plugin module"
+      ],
+      "started_at": "2026-05-08T12:09:50.626847+02:00",
+      "completed_at": "2026-05-08T12:13:59.64146+02:00",
+      "elapsed_minutes": 4
+    },
+    "task-58": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "Added remediation policy parser/validator in plugins/nox-plugin-remediate/policy.go with blast-radius and merge gate validation, severity validation, verify command allowlist validation, integrated policy loading into plan/apply/verify handlers, and added policy tests; plugin tests pass via `go test ./...`"
+      ],
+      "started_at": "2026-05-08T12:33:08.792009+02:00",
+      "completed_at": "2026-05-08T12:35:15.100998+02:00",
+      "elapsed_minutes": 2
+    },
+    "task-59": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "Implemented WEB-SEC-001 fixer in plugin engine (Go net/http + Express/helmet), integrated into plan/apply flow, added idempotence tests for both languages, and validated with `go test ./...` in plugins/nox-plugin-remediate"
+      ],
+      "started_at": "2026-05-08T12:36:14.571855+02:00",
+      "completed_at": "2026-05-08T12:37:36.277956+02:00",
+      "elapsed_minutes": 1
+    },
+    "task-6": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "Secrets scanner fully implemented in core/analyzers/secrets/ with 5 built-in rules (AWS keys, GitHub tokens, private keys, API keys), rule engine integration, and 14 passing tests"
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-60": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "Implemented AI-LOG-001 fixer for Go, Python, JS with redacted logging patterns, fixture tests for all languages, negative test for no false positives, and idempotence verification; all 10 tests pass via `go test ./...` in plugins/nox-plugin-remediate"
+      ],
+      "started_at": "2026-05-08T13:42:55.937079+02:00",
+      "completed_at": "2026-05-08T13:45:12.478672+02:00",
+      "elapsed_minutes": 2
+    },
+    "task-61": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "SEC-003 Go/Python/JS secret-literal -\u003e env lookup fixers in plugins/nox-plugin-remediate/engine.go (lines 422-637); TODO markers + sensitive-var allowlist; idempotence + verify hook in Verify(); 5 SEC-003 tests pass."
+      ],
+      "started_at": "2026-05-08T13:45:18.391439+02:00",
+      "completed_at": "2026-05-09T07:29:20.967451+02:00",
+      "elapsed_minutes": 1064
+    },
+    "task-62": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "SEC-001/SEC-002 fixers complete across Go/Python/JS in plugins/nox-plugin-remediate/engine.go. Added Rollback() + ApplyAndVerify() orchestrator with auto-rollback on failed verify. apply_code handler accepts {\"verify\":true,\"command\":\"...\"} with allowlist enforcement. New tests: SEC-002 Python/JS, SEC-001 Go/JS, conservative skips (already-parameterized SQL, dynamic shell), rollback-on-failure, keep-on-success. 12 targeted tests + full plugin suite pass; go vet clean."
+      ],
+      "started_at": "2026-05-09T07:29:43.60298+02:00",
+      "completed_at": "2026-05-09T07:34:39.116875+02:00",
+      "elapsed_minutes": 4
+    },
+    "task-63": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "MCP-009..014 added to core/analyzers/ai/rules.go; TestDetect_MCPToolPoisoning + benign-no-fire pass; fixed RE2-invalid AI-037/AI-039; catalog 1525-\u003e1531; go build/vet/test green"
+      ],
+      "started_at": "2026-06-05T10:48:54.856908+02:00",
+      "completed_at": "2026-06-05T10:52:57.616572+02:00",
+      "elapsed_minutes": 4
+    },
+    "task-64": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "TestDetect_MCPToolPoisoning (6 cases MCP-009..014) + benign-no-fire + MCPPrecision corpus (comments/test-files/SSRF-blocklist/real-poison + MCP-011/019 refinement tests) in core/analyzers/ai/ai_test.go"
+      ],
+      "started_at": "2026-06-05T12:30:18.370079+02:00",
+      "completed_at": "2026-06-05T12:30:23.765932+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-65": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "core/mcppin package: MCP-015 rug-pull detection via pinned canonical SHA-256, atomic on-disk store; 8 tests (first-run/no-drift/key-order/drift-once/persistence/clear/non-mcp) green; committed af4284c on main"
+      ],
+      "started_at": "2026-06-05T11:00:57.949335+02:00",
+      "completed_at": "2026-06-05T11:05:24.093493+02:00",
+      "elapsed_minutes": 4
+    },
+    "task-66": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "MCP-016..021 added (token passthrough, confused deputy, cloud-metadata SSRF, private-range SSRF, predictable session, session-as-auth); spec-anchored; TestDetect_MCPAuthorization + benign-no-fire green; AI 81 / catalog 1537"
+      ],
+      "started_at": "2026-06-05T11:05:52.997359+02:00",
+      "completed_at": "2026-06-05T11:08:39.826563+02:00",
+      "elapsed_minutes": 2
+    },
+    "task-67": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "MCP-022 regex (unpinned remote server) + core/mcpshadow relational pass for MCP-023 (server-name impersonation across configs) and MCP-024 (tool-name shadowing across servers); 8 tests green; AI 82 / catalog 1538"
+      ],
+      "started_at": "2026-06-05T11:14:46.768049+02:00",
+      "completed_at": "2026-06-05T11:17:11.073696+02:00",
+      "elapsed_minutes": 2
+    },
+    "task-68": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "core/discovery/mcpclients.go: 17-client config registry (per-OS, pure KnownClientConfigs + ResolveExistingClientConfigs); extended isAIComponent for MCP config filenames + *.mcp.json; per-OS fixture tests green"
+      ],
+      "started_at": "2026-06-05T11:11:58.09181+02:00",
+      "completed_at": "2026-06-05T11:14:07.322453+02:00",
+      "elapsed_minutes": 2
+    },
+    "task-69": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "core/compliance OWASP MCP Top 10 framework + rule-\u003econtrol mapping (test-enforced over catalog); SARIF emits owasp-mcp + tags array; tests green"
+      ],
+      "started_at": "2026-06-05T11:21:02.419725+02:00",
+      "completed_at": "2026-06-05T11:21:06.091539+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-7": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "JSON findings output implemented in core/report/ with Reporter interface, JSONReporter, ReportMeta, WriteToFile. 6 tests all passing. Standard library only."
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-70": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "ScanOptions.Offline umbrella flag + --offline CLI flag; deps network-tripwire tests (OSV-disabled no egress + positive control); RunScan offline smoke; README no-telemetry positioning + enforced-by-test claim; full suite green"
+      ],
+      "started_at": "2026-06-05T11:31:28.952928+02:00",
+      "completed_at": "2026-06-05T11:34:57.643339+02:00",
+      "elapsed_minutes": 3
+    },
+    "task-71": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "Build: offline action input + examples/mcp-scan-before-publish workflow. Dogfood: scanned 17 own MCP repos, triaged all retained findings (0 genuine vulns), drove 2 precision rounds. Draft writeup at docs/blog-draft-dogfooding-mcp.md pending user review (publishing user-gated)"
+      ],
+      "started_at": "2026-06-05T12:30:27.230824+02:00",
+      "completed_at": "2026-06-05T12:30:31.493415+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-72": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "Integration contract docs/mcp-registry-integration.md (cosign-verified image, --network=none offline scan, exit-code gate, SARIF schema) + outreach draft docs/mcp-catalog-outreach-draft.md (targets: Docker MCP Catalog, official registry, aggregators). Sending is user-gated."
+      ],
+      "started_at": "2026-06-05T13:11:20.370468+02:00",
+      "completed_at": "2026-06-05T13:11:25.789637+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-73": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "Engine precision filters (IgnoreInComments + windowed ExcludeContextKeywords) + test-file globs on MCP-009/010/011/013/014/018/019; 4 precision tests + positive control; dogfood re-scan: preflight 8-\u003e0, chronos/coverctl 1-\u003e0, temper 6-\u003e3, nomi 4-\u003e1, roady 7-\u003e5, tokenops 4-\u003e1; total findings unchanged"
+      ],
+      "started_at": "2026-06-05T12:22:45.429293+02:00",
+      "completed_at": "2026-06-05T12:22:50.377785+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-74": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "AI-033/036 pattern bugs fixed, AI-026 tightened, test/doc ignore for AI-006/008/026/036/039, content-based generated detection (banner+minified) in AI analyzer; validated cloudflare AI-033-\u003e0, mongodb 38-\u003e6, top-26 scan 0 TP/0 disclosure; CHANGELOG documented; commits 82682f0+51b8dd1"
+      ],
+      "started_at": "2026-06-05T13:07:34.723595+02:00",
+      "completed_at": "2026-06-05T13:07:40.026159+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-75": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "PR #752 merged (6410536): CRYPTO-002 for Python. OWASP weakrand 0 -\u003e 100 (overall 15.5 -\u003e 22.7); 0 findings on 403 random-using corpus files; 51/55 plainly-secret findings on 89 GitHub search hits; rule-diff no change on 25 repos."
+      ],
+      "started_at": "2026-09-28T16:43:07.344365+02:00",
+      "completed_at": "2026-09-28T17:14:22.170127+02:00",
+      "elapsed_minutes": 31
+    },
+    "task-76": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "PR #753 merged (c06ee3a): TAINT-008 XPath, TAINT-009 LDAP (Python). OWASP xpathi 0 -\u003e 22, ldapi 0 -\u003e 41; fixed hand-kept vuln-class lists that never honoured open_redirect sanitizers; rule-diff no change on 25 repos. Java sinks deferred to task-82 (measured there)."
+      ],
+      "started_at": "2026-09-28T17:14:22.214985+02:00",
+      "completed_at": "2026-09-28T17:38:51.08461+02:00",
+      "elapsed_minutes": 24
+    },
+    "task-77": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "PR #754 merged: TAINT-010 XXE as a taint sink gated on an entity-resolving parser. OWASP xxe 0 -\u003e 42; 16 findings on 58 real entity-enabling files (demo apps + argv-file CLIs), 42 silent; rule-diff no change."
+      ],
+      "started_at": "2026-09-28T17:38:51.094601+02:00",
+      "completed_at": "2026-09-28T17:52:29.019801+02:00",
+      "elapsed_minutes": 13
+    },
+    "task-78": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "PR #755 merged: HARDEN-003 cookie secure=False (securecookie 0 -\u003e 100; 3 real findings on 41 GitHub files after skipping def signatures); TAINT-011 trust boundary opt-in (44%/42% when enabled, so off by default); shared lexctx.MaskNonCode; rule-diff no change."
+      ],
+      "started_at": "2026-09-28T17:52:29.034363+02:00",
+      "completed_at": "2026-09-28T18:16:29.051002+02:00",
+      "elapsed_minutes": 24
+    },
+    "task-79": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "PR #756 merged: Flask route-return + make_response/HttpResponse XSS sinks (xss 0 -\u003e 23) and Python += carries taint (cmdi 23 -\u003e 40, deser 39 -\u003e 50); AGENTFLOW-002 excludes route returns (found by self-scan); average 37.4 -\u003e 42.7; no change on 9 Python corpus repos; rule-diff no change on 25."
+      ],
+      "started_at": "2026-09-28T18:16:29.079395+02:00",
+      "completed_at": "2026-09-28T19:17:48.449848+02:00",
+      "elapsed_minutes": 61
+    },
+    "task-8": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "CLI scaffold implemented with scan command, --format (json,sarif,cdx,spdx,all), --output, --quiet, --verbose flags, proper exit codes (0=clean, 1=findings, 2=error), and 10 passing tests including end-to-end scan verification"
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-80": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "PR #757 merged: constant-condition branch pruning for Python. OWASP average 42.7 -\u003e 49.3, no detection rate moved, FPR down in 8 categories; 59 taint findings on 9 Python corpus repos identical; rule-diff no change."
+      ],
+      "started_at": "2026-09-28T19:17:48.462173+02:00",
+      "completed_at": "2026-09-28T19:51:35.004825+02:00",
+      "elapsed_minutes": 33
+    },
+    "task-81": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "PR #759 merged: all 369 secret findings labelled (labels/secrets-v1.43.json): 217 placeholder, 127 not-a-credential, 20 real (10 distinct, all found), 5 public-by-design."
+      ],
+      "started_at": "2026-09-28T19:51:35.02236+02:00",
+      "completed_at": "2026-09-28T19:51:35.041606+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-82": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "OWASP Benchmark for Java 1.2 scored: nox 14.1 vs Semgrep p/default 34.9 (docs/benchmarks/2026-09-28-owasp). Gaps recorded as spec features: Java weakrand + securecookie (0 vs 100 each), Java XPath/LDAP sinks and flow recall."
+      ],
+      "started_at": "2026-09-28T19:36:38.100277+02:00",
+      "completed_at": "2026-09-28T19:38:42.370098+02:00",
+      "elapsed_minutes": 2
+    },
+    "task-83": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "PR #759 merged: of 619 PyPI/npm advisories stopped at affected_version (uv.lock, pnpm-lock.yaml), 104 (17%) are dev-only; step 2 judged worth building (docs/design/reachability-python-js.md)."
+      ],
+      "started_at": "2026-09-28T19:51:35.052088+02:00",
+      "completed_at": "2026-09-28T19:51:35.060884+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-84": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "PR #763 merged: Java CRYPTO-002 + HARDEN-003. OWASP Java weakrand/securecookie 0 -\u003e 100 each, average 14.1 -\u003e 32.3 (Semgrep 34.9); Kafka/Keycloak/Jenkins 2 findings on 73 weak sites; 62/64 GitHub findings are secrets; Python benchmark unchanged; rule-diff no change on 25 repos."
+      ],
+      "started_at": "2026-09-29T14:24:16.197628+02:00",
+      "completed_at": "2026-09-29T14:59:06.55593+02:00",
+      "elapsed_minutes": 34
+    },
+    "task-85": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "PR #764 merged: Java prepareStatement was a SQL sanitizer, now a sink with JdbcTemplate sinks and 6 request sources; literal-argument slot shift fixed in every language; Java first-arg taint checked against state. OWASP Java sqli 4 -\u003e 14, average 33.5 (Semgrep 34.9); +21 GitHub servlet findings, 0 removed; 254 taint findings on 11 real repos identical; rule-diff no change. Java XPath/LDAP sinks and the Java branch model remain open as spec features (need receiver binding / block structure)."
+      ],
+      "started_at": "2026-09-29T14:59:06.567141+02:00",
+      "completed_at": "2026-09-29T15:26:07.035751+02:00",
+      "elapsed_minutes": 27
+    },
+    "task-86": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "PR #766 merged: Java branch model with constant pruning, multi-line headers, container stores, JVM properties not sources, helper-argument sanitizers in every language. OWASP Java 33.5 -\u003e 39.6 (Semgrep 34.9); Python 49.3 unchanged; GitHub SQL sample identical; 11 repos 254 -\u003e 220 with every change read; rule-diff no change."
+      ],
+      "started_at": "2026-09-29T22:13:12.2504+02:00",
+      "completed_at": "2026-09-29T22:13:12.262449+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-87": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "Keyed containers (Python dict/configparser, Java Map): OWASP Python 49.3 -\u003e 56.1, Java 39.6 -\u003e 41.2; 220 taint findings on 11 real repos identical; GitHub servlet sample identical; tests falsified by disabling the rewrite."
+      ],
+      "started_at": "2026-09-30T07:45:37.030685+02:00",
+      "completed_at": "2026-09-30T08:02:47.708959+02:00",
+      "elapsed_minutes": 17
+    },
+    "task-88": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "Java XPath/LDAP sinks via declared-type receiver bindings: OWASP Java xpathi 0 -\u003e 38, ldapi 0 -\u003e 38, average 41.2 -\u003e 48.2 (Semgrep 34.9); Kafka/Keycloak/Jenkins unchanged; tests fail with bindings disabled."
+      ],
+      "started_at": "2026-09-30T08:30:28.339051+02:00",
+      "completed_at": "2026-09-30T08:35:44.912485+02:00",
+      "elapsed_minutes": 5
+    },
+    "task-89": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "#776: 856 s -\u003e 335 s on seven repos, findings identical"
+      ],
+      "started_at": "2026-09-30T12:12:26.288443+02:00",
+      "completed_at": "2026-09-30T18:04:23.826337+02:00",
+      "elapsed_minutes": 351
+    },
+    "task-9": {
+      "status": "verified",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "SARIF 2.1.0 reporter fully implemented in core/report/sarif/ with GitHub Code Scanning compatibility, rule catalog generation, deterministic output, fingerprint preservation, and 24 passing tests"
+      ],
+      "elapsed_minutes": 0
+    },
+    "task-90": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "PR #783 merged as 9b92720: CPU 1,771s -\u003e 968s on seven repos, identical findings; equivalence over 55,714 files"
+      ],
+      "started_at": "2026-09-30T19:19:53.181218+02:00",
+      "completed_at": "2026-09-30T23:24:29.213273+02:00",
+      "elapsed_minutes": 244
+    },
+    "task-91": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "PR #788 merged as 092075a: load-gated wall/CPU/memory for nox offline+online, Semgrep, gitleaks, TruffleHog on seven repos"
+      ],
+      "started_at": "2026-09-30T23:24:29.242707+02:00",
+      "completed_at": "2026-10-01T12:40:14.353649+02:00",
+      "elapsed_minutes": 795
+    },
+    "task-92": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "#778: Go 7.3 -\u003e 35.6 (Semgrep 22.1)"
+      ],
+      "started_at": "2026-09-30T18:04:23.852624+02:00",
+      "completed_at": "2026-09-30T18:04:36.01122+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-93": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "#780: PHP -0.0 -\u003e 4.6, HTTP input 12.3 (Semgrep 0.0/0.1)"
+      ],
+      "started_at": "2026-09-30T18:04:23.880353+02:00",
+      "completed_at": "2026-09-30T18:04:45.489207+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-94": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "#779: Juliet C# 16.7 -\u003e 24.8, in scope 82.6 (Semgrep 0.3/1.4)"
+      ],
+      "started_at": "2026-09-30T18:04:23.917169+02:00",
+      "completed_at": "2026-09-30T18:04:51.587862+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-95": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "#779: JS recall on CodeQL fixtures XSS 6-\u003e24%, path 1-\u003e55%, SSRF 8-\u003e46%"
+      ],
+      "started_at": "2026-09-30T18:04:56.712644+02:00",
+      "completed_at": "2026-09-30T18:05:02.783165+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-96": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "#779: Ruby SQL 0-\u003e37%; Rust/Swift scored and published (Swift sources are the gap)"
+      ],
+      "started_at": "2026-09-30T18:05:09.110742+02:00",
+      "completed_at": "2026-09-30T18:05:16.709689+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-97": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "PR #781 merged as 9a2b03c"
+      ],
+      "started_at": "2026-09-30T18:05:16.728118+02:00",
+      "completed_at": "2026-09-30T18:19:25.791323+02:00",
+      "elapsed_minutes": 14
+    },
+    "task-98": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "PR #786 merged as 0bd67bd"
+      ],
+      "started_at": "2026-10-01T10:32:56.575889+02:00",
+      "completed_at": "2026-10-01T11:18:04.837919+02:00",
+      "elapsed_minutes": 45
+    },
+    "task-99": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "PR #786 merged as 0bd67bd: analyzers and stages gated; scoped findings equal full-scan findings per scope on 7 repos"
+      ],
+      "started_at": "2026-10-01T11:18:08.884932+02:00",
+      "completed_at": "2026-10-01T11:18:13.542332+02:00",
+      "elapsed_minutes": 0
+    },
+    "task-most-accurate-deterministic-scanner-add-owasp-benchmark-java-and-benchmarkpython": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "docs/benchmarks/2026-09-28-owasp (existing harness) re-measured in #1136: Java 47.9, Python 56.1"
+      ],
+      "started_at": "2026-11-21T15:57:14.613809+01:00",
+      "completed_at": "2026-11-21T15:57:14.635978+01:00",
+      "elapsed_minutes": 0
+    },
+    "task-most-accurate-deterministic-scanner-authentication-and-session-settings": {
+      "status": "pending",
+      "path": "",
+      "elapsed_minutes": 0
+    },
+    "task-most-accurate-deterministic-scanner-binary-size-and-parse-time-budget-measured-and": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "PR #1156 merged as 0d831fd: docs/benchmarks/2026-11-23-treesitter-budget records per-language module sizes, throughput and checks/KiB over 44,857 RealVuln files; the parse budget is now counted work (2,000 + 64 checks/KiB), not wall-clock time."
+      ],
+      "started_at": "2026-11-23T09:58:06.111503+01:00",
+      "completed_at": "2026-11-23T09:58:09.407792+01:00",
+      "elapsed_minutes": 0
+    },
+    "task-most-accurate-deterministic-scanner-commit-the-realvuln-harness": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "#1133 (1a4961e): score_nox.py with --split/--side/--by-class and published:TOOL; reproduces published scores"
+      ],
+      "started_at": "2026-11-21T15:57:14.527381+01:00",
+      "completed_at": "2026-11-21T15:57:14.547078+01:00",
+      "elapsed_minutes": 0
+    },
+    "task-most-accurate-deterministic-scanner-cross-file-summaries": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "ADR 0007; core/taint/engine/crossfile.go AnalyzeCrossFile, bounded 4-round fixpoint; dev F3 15.6-\u003e16.5 (45adbc6, 54e5d89)"
+      ],
+      "started_at": "2026-11-23T00:07:57.077974+01:00",
+      "completed_at": "2026-11-23T00:07:57.100059+01:00",
+      "elapsed_minutes": 0
+    },
+    "task-most-accurate-deterministic-scanner-crypto-and-config-recall": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "#1144, #1145, #1146: APPCFG-001..006; dev F3 10.6 -\u003e 15.1, held-out 9.9 -\u003e 11.2"
+      ],
+      "started_at": "2026-11-22T14:18:41.178307+01:00",
+      "completed_at": "2026-11-22T14:18:41.194222+01:00",
+      "elapsed_minutes": 0
+    },
+    "task-most-accurate-deterministic-scanner-framework-request-sources": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "#1140 (8200ffb): NestJS decorators, Python route params, Next.js server actions; dev F3 9.3 -\u003e 10.2"
+      ],
+      "started_at": "2026-11-21T17:58:06.757047+01:00",
+      "completed_at": "2026-11-21T17:58:06.882303+01:00",
+      "elapsed_minutes": 0
+    },
+    "task-most-accurate-deterministic-scanner-freeze-the-70-30-split-seeded-stratified-commit": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "#1133 (1a4961e): split.tsv frozen, seed 20261121, by family, 63/203 held out"
+      ],
+      "started_at": "2026-11-21T15:57:14.570609+01:00",
+      "completed_at": "2026-11-21T15:57:14.58962+01:00",
+      "elapsed_minutes": 0
+    },
+    "task-most-accurate-deterministic-scanner-information-exposure": {
+      "status": "pending",
+      "path": "",
+      "elapsed_minutes": 0
+    },
+    "task-most-accurate-deterministic-scanner-interprocedural-finding-location": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "Interprocedural findings reported at the sink with flow_path / flow_paths evidence; ADR 0007 decision 4 (45adbc6, 54e5d89)"
+      ],
+      "started_at": "2026-11-23T00:07:57.129504+01:00",
+      "completed_at": "2026-11-23T00:07:57.158867+01:00",
+      "elapsed_minutes": 0
+    },
+    "task-most-accurate-deterministic-scanner-java-deterministic-baseline": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "Decision: published scorecards (maintainer, 2026-11-21). Shipped v1.2 scorecards (FindSecBugs 39.10, SonarQube 33.34) plus the existing Semgrep p/default run (34.9); see #1136"
+      ],
+      "started_at": "2026-11-21T15:57:14.662904+01:00",
+      "completed_at": "2026-11-21T15:57:14.686474+01:00",
+      "elapsed_minutes": 0
+    },
+    "task-most-accurate-deterministic-scanner-java-front-end-same-gate-kotlin-follows": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "Java statement joining on by default; +3 labelled, 0 lost on all 203 repos; Kotlin follows"
+      ],
+      "started_at": "2026-11-22T19:08:35.969875+01:00",
+      "completed_at": "2026-11-22T19:08:35.990486+01:00",
+      "elapsed_minutes": 0
+    },
+    "task-most-accurate-deterministic-scanner-js-ts-front-end-same-gate": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "statement joining on by default; +8 labelled, 0 lost on all 203 repos"
+      ],
+      "started_at": "2026-11-22T18:39:47.14136+01:00",
+      "completed_at": "2026-11-22T18:39:47.178305+01:00",
+      "elapsed_minutes": 0
+    },
+    "task-most-accurate-deterministic-scanner-m1-gate": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "docs/benchmarks/2026-11-21-realvuln README 'M1 gate': dev 9.0-\u003e15.4, held-out 5.8-\u003e11.5; Py+JS vs Semgrep dev 22.0/10.7, held-out 15.9/8.7"
+      ],
+      "started_at": "2026-11-22T15:32:43.927263+01:00",
+      "completed_at": "2026-11-22T15:32:43.960426+01:00",
+      "elapsed_minutes": 0
+    },
+    "task-most-accurate-deterministic-scanner-m2-gate": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "M2 gate measured and published (branch docs/m2-gate): nox at b22b660, all 203 RealVuln repos rescanned. Dev F3 15.4 -\u003e 17.0, held-out 11.5 -\u003e 12.8; injection recall 37.0% / 27.8%. Targets (F3 \u003e= 20, injection \u003e= 45%) NOT met. OWASP Java 47.9 -\u003e 56.3, Python 56.1 -\u003e 52.8 (attributed to the Python tree front end #1151). Rule-diff vs v1.70.0: 5 rules changed, every drop in the ledger."
+      ],
+      "started_at": "2026-11-23T11:04:26.459614+01:00",
+      "completed_at": "2026-11-23T11:04:30.527914+01:00",
+      "elapsed_minutes": 0
+    },
+    "task-most-accurate-deterministic-scanner-m3-gate": {
+      "status": "pending",
+      "path": "",
+      "elapsed_minutes": 0
+    },
+    "task-most-accurate-deterministic-scanner-mass-assignment-where-the-framework-states-it": {
+      "status": "pending",
+      "path": "",
+      "elapsed_minutes": 0
+    },
+    "task-most-accurate-deterministic-scanner-module-index": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "core/callgraph SourceBuilder already resolved cross-file calls; Graph.CrossFileCallees + SourceBuilder.Files expose them (45adbc6)"
+      ],
+      "started_at": "2026-11-23T00:07:57.01421+01:00",
+      "completed_at": "2026-11-23T00:07:57.043221+01:00",
+      "elapsed_minutes": 0
+    },
+    "task-most-accurate-deterministic-scanner-noise": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "#1147 (2eeb5af): dependency trees and seed data; 1,663 unmatched removed, 0 matched lost; IAC-121..124 unchanged by maintainer decision"
+      ],
+      "started_at": "2026-11-22T15:32:10.063288+01:00",
+      "completed_at": "2026-11-22T15:32:10.079627+01:00",
+      "elapsed_minutes": 0
+    },
+    "task-most-accurate-deterministic-scanner-parameter-sql-flows-reachable-from-a-route-are": {
+      "status": "done",
+      "path": "",
+      "owner": "ai-agent",
+      "evidence": [
+        "PR #1157 merged as b34d25b: raiseRouteReachableParameterFlows raises source_kind=parameter findings with entry_kind=route from low to medium (original_confidence, confidence_basis=route_reachable, route in message, fingerprint unchanged). 203 RealVuln repos: 15 of 64 raised; rescan of 26 repos identical otherwise. Tests falsified per guard."
+      ],
+      "started_at": "2026-11-23T09:07:22.224813+01:00",
+      "completed_at": "2026-11-23T09:58:06.079454+01:00",
+      "elapsed_minutes": 50
+    },
+    "task-most-accurate-deterministic-scanner-python-front-end-producing-taint-units-from-the": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "tree segmentation on by default; 2,076/2,101 corpus files identical, +2 labelled, 0 lost; this PR"
+      ],
+      "started_at": "2026-11-22T18:09:50.189871+01:00",
+      "completed_at": "2026-11-22T18:09:50.255586+01:00",
+      "elapsed_minutes": 0
+    },
+    "task-most-accurate-deterministic-scanner-remaining-languages-onto-tree-sitter-c-php-ruby": {
+      "status": "pending",
+      "path": "",
+      "elapsed_minutes": 0
+    },
+    "task-most-accurate-deterministic-scanner-route-entry-points-as-sources-across-files": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "receiver-type call resolution + Java for-each; dev F3 16.5-\u003e17.0, +28 TP, 0 lost (branch feat/route-sources-xf)"
+      ],
+      "started_at": "2026-11-23T03:09:44.364078+01:00",
+      "completed_at": "2026-11-23T04:00:58.880407+01:00",
+      "elapsed_minutes": 51
+    },
+    "task-most-accurate-deterministic-scanner-sinks-by-class-from-the-dev-split-misses": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "#1142 (a266c41): +50 matched, dev F3 10.2 -\u003e 10.6"
+      ],
+      "started_at": "2026-11-21T20:26:23.777369+01:00",
+      "completed_at": "2026-11-21T20:26:23.802785+01:00",
+      "elapsed_minutes": 0
+    },
+    "task-most-accurate-deterministic-scanner-sql-sinks-the-catalog-did-not-name-prisma-raw": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "#1132 (b93b9fd): TAINT-001 +17 matched, F3 7.9 -\u003e 8.1"
+      ],
+      "started_at": "2026-11-21T15:57:14.711891+01:00",
+      "completed_at": "2026-11-21T15:57:14.734418+01:00",
+      "elapsed_minutes": 0
+    },
+    "task-most-accurate-deterministic-scanner-ssrf": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "#1138 (d93e4ac): url= and axios config url are the URL; TAINT-006 -5 unmatched, all read"
+      ],
+      "started_at": "2026-11-21T17:03:11.802069+01:00",
+      "completed_at": "2026-11-21T17:03:11.850986+01:00",
+      "elapsed_minutes": 0
+    },
+    "task-most-accurate-deterministic-scanner-tree-sitter-webassembly-build": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "#1149 (dd60dbb): pinned, reproducible modules for Python, JS, TS/TSX, Java; build.sh --check in CI"
+      ],
+      "started_at": "2026-11-22T16:24:30.112417+01:00",
+      "completed_at": "2026-11-22T17:42:56.624375+01:00",
+      "elapsed_minutes": 78
+    },
+    "task-most-accurate-deterministic-scanner-wazero-host-in-core": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "pooled, bounded ParseFile with classified limitations; this PR"
+      ],
+      "started_at": "2026-11-22T17:42:56.664962+01:00",
+      "completed_at": "2026-11-22T17:42:56.703304+01:00",
+      "elapsed_minutes": 0
+    }
+  },
+  "updated_at": "2026-11-23T11:04:30.527915+01:00"
+}

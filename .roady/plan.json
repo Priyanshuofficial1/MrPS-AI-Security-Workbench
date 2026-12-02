@@ -1,0 +1,1673 @@
+{
+  "id": "plan-nox-1770498831",
+  "spec_id": "nox",
+  "tasks": [
+    {
+      "id": "task-105",
+      "title": "Full-scan peak memory below Semgrep's",
+      "description": "After #789 the full scan peaks at 1.0-1.3 GB on llama_index against Semgrep's ~0.97 GB (load-gated, #795). Profile the in-use heap at peak, find what is held longer than needed, and cut it without changing a finding; A/B on the seven pinned repos.",
+      "priority": "medium",
+      "estimate": "M",
+      "depends_on": [],
+      "feature_id": "competitive-scan-speed",
+      "source": {}
+    },
+    {
+      "id": "task-104",
+      "title": "Online dependency lookups: find and cut the 84 s on llama_index",
+      "description": "Online nox takes 122 s on llama_index against 39 s offline (load-gated, #788); --only deps takes 94 s there and 83 s of CPU across all seven repos, so the time is waiting on the network. Measure request counts, sizes and latency per stage (intelligence query, OSV verification, advisory hydration, cache hits), then cut it without losing a finding: the verified-superset guarantee and every advisory stay. Findings byte-identical before and after on the seven repos.",
+      "priority": "high",
+      "estimate": "M",
+      "depends_on": [],
+      "feature_id": "competitive-scan-speed",
+      "source": {}
+    },
+    {
+      "id": "task-98",
+      "title": "Scope model, --only/--skip and scan.analyzers",
+      "description": "Define scopes (secrets, code, deps, iac, ai, data, supply-chain) and the analyzers, discovery needs and post-analysis stages each one requires, including cross-scope dependencies (reachability, SBOM, AI inventory). CLI --only/--skip and scan.analyzers in .nox.yaml, flag over config; unknown scope names are an error, not a no-op.",
+      "priority": "high",
+      "estimate": "M",
+      "depends_on": [],
+      "feature_id": "scoped-scans",
+      "source": {}
+    },
+    {
+      "id": "task-99",
+      "title": "Gate analyzers and stages before they run",
+      "description": "Analyzers outside the scope are not constructed and get no task; intel/OSV lookups, SBOM, AI inventory, call graph, GHA context and plugin passes run only for the scopes that need them. skip_analyzer without paths gates up front too. Findings for a scope are byte-identical (fingerprints included) to the full scan's findings for that scope on the seven pinned repos.",
+      "priority": "high",
+      "estimate": "M",
+      "depends_on": [
+        "task-98"
+      ],
+      "feature_id": "scoped-scans",
+      "source": {}
+    },
+    {
+      "id": "task-100",
+      "title": "Scope-aware discovery",
+      "description": "Discovery opens only the files the selected scopes read: manifests and lockfiles for deps, configs for iac, source for code, every text file for secrets. Measured: files read and wall time per scope.",
+      "priority": "medium",
+      "estimate": "M",
+      "depends_on": [
+        "task-99"
+      ],
+      "feature_id": "scoped-scans",
+      "source": {}
+    },
+    {
+      "id": "task-101",
+      "title": "Every output records the scope",
+      "description": "findings.json, SARIF run properties, the summary line, MCP and the HTML report state which scopes ran and which did not, so a scoped scan never reads as a clean full scan. Policy gates and baselines see the scope.",
+      "priority": "high",
+      "estimate": "S",
+      "depends_on": [
+        "task-99"
+      ],
+      "feature_id": "scoped-scans",
+      "source": {}
+    },
+    {
+      "id": "task-102",
+      "title": "One read per file across analyzers",
+      "description": "Measure how often the rule-engine analyzers (secrets, data, ai, iac) each read and lower-case the same file; if material, share one read per file. Applies to the full scan too.",
+      "priority": "medium",
+      "estimate": "M",
+      "depends_on": [
+        "task-99"
+      ],
+      "feature_id": "scoped-scans",
+      "source": {}
+    },
+    {
+      "id": "task-103",
+      "title": "Per-scope speed benchmark and docs",
+      "description": "--only secrets against gitleaks and TruffleHog, --only code against Semgrep, the full scan against Semgrep + gitleaks, on the seven pinned repos at idle load: wall, CPU, peak memory. Document scopes in docs/usage.md.",
+      "priority": "high",
+      "estimate": "S",
+      "depends_on": [
+        "task-100",
+        "task-101",
+        "task-102"
+      ],
+      "feature_id": "scoped-scans",
+      "source": {}
+    },
+    {
+      "id": "task-89",
+      "title": "Analyzers scan files on every core",
+      "description": "Per-file work in secrets, AI, IaC and data analyzers runs through an ordered bounded worker pool (core/parallel.Map); results merged in artifact order so findings and fingerprints are identical. Race-detector scan and seven-repo equality check.",
+      "priority": "high",
+      "estimate": "M",
+      "depends_on": [],
+      "feature_id": "competitive-scan-speed",
+      "source": {}
+    },
+    {
+      "id": "task-90",
+      "title": "Per-rule regex cost after parallelism",
+      "description": "Re-profile the seven repositories after task-89; fix the costliest rules with exact transformations (keyword tokens, literal-prefix plans) and prove identical findings.",
+      "priority": "medium",
+      "estimate": "M",
+      "depends_on": [
+        "task-89"
+      ],
+      "feature_id": "competitive-scan-speed",
+      "source": {}
+    },
+    {
+      "id": "task-91",
+      "title": "Speed benchmark against Semgrep, gitleaks, TruffleHog",
+      "description": "Publish wall time, CPU and peak memory per tool on the seven pinned repositories, nox offline and online.",
+      "priority": "high",
+      "estimate": "S",
+      "depends_on": [
+        "task-89",
+        "task-90"
+      ],
+      "feature_id": "competitive-scan-speed",
+      "source": {}
+    },
+    {
+      "id": "task-92",
+      "title": "Go: go-owasp-converted benchmark and gaps",
+      "description": "Score nox and Semgrep on flawgarden go-owasp-converted @985fb705 per CWE; close the largest gaps; measure every change on real Go repositories.",
+      "priority": "high",
+      "estimate": "L",
+      "depends_on": [],
+      "feature_id": "per-language-labelled-benchmark-accuracy",
+      "source": {}
+    },
+    {
+      "id": "task-93",
+      "title": "PHP: SARD PHP Vulnerability Test Suite and gaps",
+      "description": "Score nox and Semgrep on the 42,212 SARD PHP cases per CWE, split by input kind (HTTP request vs file/command output); close the gaps.",
+      "priority": "high",
+      "estimate": "L",
+      "depends_on": [],
+      "feature_id": "per-language-labelled-benchmark-accuracy",
+      "source": {}
+    },
+    {
+      "id": "task-94",
+      "title": "C#: Juliet C# 1.3 and gaps",
+      "description": "Score function-region level with vulnomicon truth.sarif on the injection and crypto CWEs; close the gaps.",
+      "priority": "high",
+      "estimate": "L",
+      "depends_on": [],
+      "feature_id": "per-language-labelled-benchmark-accuracy",
+      "source": {}
+    },
+    {
+      "id": "task-95",
+      "title": "JavaScript/TypeScript: CodeQL fixtures (bias-labelled)",
+      "description": "Score on CodeQL JS Security/CWE-* fixtures (Express handlers) line-level, reported separately as vendor-authored; close gaps that also hold on real Node repositories.",
+      "priority": "medium",
+      "estimate": "L",
+      "depends_on": [],
+      "feature_id": "per-language-labelled-benchmark-accuracy",
+      "source": {}
+    },
+    {
+      "id": "task-96",
+      "title": "Ruby, Rust, Swift: CodeQL fixtures smoke scores",
+      "description": "Score on CodeQL fixtures, reported as vendor-authored and small.",
+      "priority": "low",
+      "estimate": "M",
+      "depends_on": [],
+      "feature_id": "per-language-labelled-benchmark-accuracy",
+      "source": {}
+    },
+    {
+      "id": "task-97",
+      "title": "Publish the per-language scorecard",
+      "description": "docs/benchmarks: one table per language, neutral suites in the headline, vendor fixtures separate, Kotlin/Scala listed as unmeasurable.",
+      "priority": "high",
+      "estimate": "S",
+      "depends_on": [
+        "task-92",
+        "task-93",
+        "task-94",
+        "task-95",
+        "task-96"
+      ],
+      "feature_id": "per-language-labelled-benchmark-accuracy",
+      "source": {}
+    },
+    {
+      "id": "task-88",
+      "title": "Java XPath and LDAP sinks via receiver bindings",
+      "description": "Java receiver bindings (a local made by XPathFactory.newXPath() / new InitialDirContext / DirContext lookups) so XPath.evaluate/compile and DirContext.search are sinks without matching every evaluate/search. Measure on BenchmarkJava xpathi/ldapi and real repositories.",
+      "priority": "medium",
+      "estimate": "M",
+      "depends_on": [
+        "task-87"
+      ],
+      "feature_id": "java-taint-xpath-ldap-sinks-and-flow-recall",
+      "source": {}
+    },
+    {
+      "id": "task-87",
+      "title": "Key-sensitive container taint for literal keys (Python and Java)",
+      "description": "m['keyB'] = param; bar = m['keyA'] and map.put(\"keyB\", param); map.get(\"keyA\"), plus configparser set/get: track taint per literal key; a non-literal key or a whole-container taint falls back to the whole container so nothing is lost. Measure on both OWASP benchmarks and A/B on the real-repository corpora.",
+      "priority": "high",
+      "estimate": "L",
+      "depends_on": null,
+      "feature_id": "key-sensitive-container-taint-for-literal-keys",
+      "source": {}
+    },
+    {
+      "id": "task-86",
+      "title": "Java taint: branch model, method scoping, container stores",
+      "description": "Brace-less branches, weak updates and constant pruning for Java; multi-line method headers; Java container mutators; standard JVM properties not sources; sanitizer wrapping a local helper's argument honoured in every language. Measure on BenchmarkJava, the GitHub servlet sample and Kafka/Keycloak/Jenkins.",
+      "priority": "high",
+      "estimate": "L",
+      "depends_on": [
+        "task-85"
+      ],
+      "feature_id": "java-taint-branch-model-and-constant-condition-pruning",
+      "source": {}
+    },
+    {
+      "id": "task-85",
+      "title": "Java taint: XPath/LDAP sinks and flow recall",
+      "description": "Add Java XPath (XPath.evaluate/compile) and LDAP (DirContext.search) sinks; read which BenchmarkJava idioms the Java extractor loses on sqli/xss/pathtraver/cmdi and fix the general ones; A/B on real Java repositories.",
+      "priority": "medium",
+      "estimate": "L",
+      "depends_on": [
+        "task-84"
+      ],
+      "feature_id": "java-taint-xpath-ldap-sinks-and-flow-recall",
+      "source": {}
+    },
+    {
+      "id": "task-84",
+      "title": "Java: CRYPTO-002 predictable randomness and HARDEN-003 setSecure(false)",
+      "description": "Port the Python premises to Java: java.util.Random / Math.random / ThreadLocalRandom / RandomStringUtils drawn into a security-named value (one forward hop), SecureRandom never; Cookie.setSecure(false) stated explicitly. Measure on OWASP BenchmarkJava weakrand (493) and securecookie (67) and on real Java repositories; read every finding.",
+      "priority": "high",
+      "estimate": "M",
+      "depends_on": null,
+      "feature_id": "java-predictable-randomness-and-insecure-cookies",
+      "source": {}
+    },
+    {
+      "id": "task-83",
+      "title": "Reachability step 1: measure dev-only dependency findings",
+      "description": "Per docs/design/reachability-python-js.md: how many VULN findings on the seven repositories sit in dev-only packages; decide from the number whether step 2 is worth building.",
+      "priority": "low",
+      "estimate": "S",
+      "depends_on": null,
+      "feature_id": "measure-what-remains-secrets-labels-java-benchmark-dev-only",
+      "source": {}
+    },
+    {
+      "id": "task-82",
+      "title": "Run the OWASP Benchmark for Java",
+      "description": "Score nox and Semgrep p/default on the Java benchmark per category; record gaps as spec features.",
+      "priority": "low",
+      "estimate": "M",
+      "depends_on": [
+        "task-76"
+      ],
+      "feature_id": "measure-what-remains-secrets-labels-java-benchmark-dev-only",
+      "source": {}
+    },
+    {
+      "id": "task-81",
+      "title": "Re-label the remaining secret findings on the seven repositories",
+      "description": "Label all 369 current secret findings (no matched text in labels) and publish nox's current secrets precision alongside gitleaks and TruffleHog.",
+      "priority": "low",
+      "estimate": "S",
+      "depends_on": null,
+      "feature_id": "measure-what-remains-secrets-labels-java-benchmark-dev-only",
+      "source": {}
+    },
+    {
+      "id": "task-80",
+      "title": "Lower the false-positive rate on pathtraver, codeinj and redirect",
+      "description": "Read every false case flagged in the three categories, name each safe idiom, fix the general ones in the engine, re-measure on benchmark and real repositories.",
+      "priority": "medium",
+      "estimate": "M",
+      "depends_on": [
+        "task-76",
+        "task-78",
+        "task-79"
+      ],
+      "feature_id": "false-positive-rate-on-path-traversal-code-injection-and",
+      "source": {}
+    },
+    {
+      "id": "task-79",
+      "title": "Reflected XSS through Flask/Django handler return values",
+      "description": "Tainted HTML string returned from a route handler or passed to make_response/HttpResponse without escaping. Escape helpers as sanitizers; jsonify/dict returns never fire. Measure xss (89).",
+      "priority": "medium",
+      "estimate": "M",
+      "depends_on": null,
+      "feature_id": "reflected-xss-through-python-handler-return-values",
+      "source": {}
+    },
+    {
+      "id": "task-78",
+      "title": "Insecure cookie flag (secure=False) and trust-boundary session writes",
+      "description": "CWE-614 on an explicit secure=False; TAINT-010 trust_boundary for tainted keys/values written to the server-side session. Measure securecookie (39) and trustbound (37), then real Flask/Django repos.",
+      "priority": "medium",
+      "estimate": "M",
+      "depends_on": null,
+      "feature_id": "insecure-cookies-and-trust-boundary-violations",
+      "source": {}
+    },
+    {
+      "id": "task-77",
+      "title": "XXE: flag parsers configured to resolve external entities",
+      "description": "Python: sax/pulldom setFeature(feature_external_ges, True), lxml XMLParser(resolve_entities=True / load_dtd with network). Default parsers stay silent. Measure xxe (28).",
+      "priority": "high",
+      "estimate": "S",
+      "depends_on": null,
+      "feature_id": "xml-external-entity-resolution-xxe",
+      "source": {}
+    },
+    {
+      "id": "task-76",
+      "title": "TAINT-008 XPath and TAINT-009 LDAP injection sink classes",
+      "description": "Add xpath_injection and ldap_injection vuln classes, Python and Java sinks, escape_filter_chars sanitizers, fixtures (vulnerable + clean with a real source). Measure xpathi (186) and ldapi (29); rule-diff must show no drops.",
+      "priority": "high",
+      "estimate": "M",
+      "depends_on": null,
+      "feature_id": "xpath-and-ldap-injection-as-taint-sinks",
+      "source": {}
+    },
+    {
+      "id": "task-75",
+      "title": "CRYPTO-002 for Python: predictable randomness in a security context",
+      "description": "Extend CRYPTO-002 to Python's random module with the Go rule's word-based security context and benign vetoes; secrets/SystemRandom never fire. Measure on the OWASP weakrand category (326 cases) and read every new finding on the seven head-to-head repositories.",
+      "priority": "high",
+      "estimate": "M",
+      "depends_on": null,
+      "feature_id": "predictable-randomness-in-python-security-contexts",
+      "source": {}
+    },
+    {
+      "id": "task-74",
+      "title": "AI-rule precision + generated-content detection (top-25 scan)",
+      "description": "Fixes surfaced scanning the top 26 public MCP servers: AI-033 pattern bug (matched bare null/false/disabled -\u003e 6300 FPs on TS type defs), AI-036 pattern bug (bare '35'), AI-026 over-broad logging, test/doc ignore for AI-006/008/026/036/039, and content-based generated/minified detection in the AI analyzer (banner + long-line) to catch generated bundles embedded in normal extensions. Validated: cloudflare AI-033 -\u003e0, mongodb 38-\u003e6, top-26 corpus 0 true positives / 0 disclosure. Documented in CHANGELOG.",
+      "priority": "high",
+      "estimate": "5h",
+      "depends_on": [],
+      "feature_id": "mcp-rule-precision-hardening",
+      "source": {}
+    },
+    {
+      "id": "task-51",
+      "title": "Triage history learning and persistence",
+      "description": "Implement .nox/triage-history.json for persisting user-confirmed triage decisions. When a user confirms or overrides a triage verdict, store the finding fingerprint, verdict, and context hash. Use historical data to improve LLM prompts with few-shot examples of similar past decisions. Include import/export for team sharing.",
+      "priority": "medium",
+      "estimate": "3h",
+      "depends_on": [
+        "task-50"
+      ],
+      "feature_id": "ai-powered-triage-plugin",
+      "source": {}
+    },
+    {
+      "id": "task-20",
+      "title": "Implement MCP plugin bridge",
+      "description": "Extend MCP server with plugin tools: plugin.list (enumerate installed plugins and their capabilities), plugin.call_tool (invoke a specific plugin tool with arguments, returning results), plugin.read_resource (read plugin-provided resources). Support convenience aliases mapping friendly names to plugin tools (e.g., nox.dast.scan). Inherit workspace allowlisting and output size limits. Package: server/plugins.",
+      "priority": "high",
+      "estimate": "M",
+      "depends_on": [
+        "task-17",
+        "task-18"
+      ],
+      "feature_id": "mcp-plugin-bridge",
+      "source": {}
+    },
+    {
+      "id": "task-31",
+      "title": "Add staged-files-only scan mode",
+      "description": "Add --staged flag to 'nox scan' that scans only git staged files (git diff --cached --name-only --diff-filter=ACMR). Used by the pre-commit hook for fast scanning. Only reads and scans the staged versions of files. Integrates with existing discovery and analyzer pipeline.",
+      "priority": "high",
+      "estimate": "S",
+      "depends_on": [
+        "task-30"
+      ],
+      "feature_id": "pre-commit-hook-(nox-protect)",
+      "source": {}
+    },
+    {
+      "id": "task-8",
+      "title": "Implement CLI scaffold with scan command",
+      "description": "CLI entry point using cobra or similar. 'nox scan \u003cpath\u003e' command wiring discovery -\u003e analyzers -\u003e reporters. Output format flag (--format sarif,cdx,spdx,json,all). Exit codes (0=clean, 1=findings, 2=error). Quiet/verbose flags. Config file loading (.nox.yaml). Package: cli.",
+      "priority": "high",
+      "estimate": "M",
+      "depends_on": [
+        "task-4",
+        "task-6",
+        "task-7"
+      ],
+      "feature_id": "cli-interface",
+      "source": {}
+    },
+    {
+      "id": "task-56",
+      "title": "K8s plugin binary with dynamic-runtime track conformance",
+      "description": "Create K8s plugin using SDK on dynamic-runtime track with RiskActive, needs_confirmation=true, and network_hosts=[kubernetes API]. Wire up API client, security checks, and drift detection. Add conformance tests using RunForTrack(TrackDynamicRuntime). Integration tests with kind (Kubernetes in Docker) for CI.",
+      "priority": "high",
+      "estimate": "4h",
+      "depends_on": [
+        "task-55"
+      ],
+      "feature_id": "kubernetes-runtime-scanning-plugin",
+      "source": {}
+    },
+    {
+      "id": "task-19",
+      "title": "Implement plugin SDK",
+      "description": "Minimal SDK for plugin authors: include versioned protobuf definitions, gRPC server scaffolding (Go), manifest builder helpers, capability declaration utilities, safety envelope parsing, artifact serialization helpers (Finding, SBOM Component, AI Inventory Entry), and a conformance test runner that validates plugin behavior against the contract. Include a 'nox plugin init' template generator. Package: sdk/.",
+      "priority": "medium",
+      "estimate": "L",
+      "depends_on": [
+        "task-16"
+      ],
+      "feature_id": "plugin-sdk",
+      "source": {}
+    },
+    {
+      "id": "task-45",
+      "title": "IaC cross-resource plugin binary and conformance tests",
+      "description": "Create the IaC cross-resource plugin using the SDK on core-analysis track. Wire up Terraform parsing, graph construction, and cross-resource rule engine. Add conformance tests and integration tests with sample Terraform configurations containing cross-resource misconfigurations.",
+      "priority": "high",
+      "estimate": "4h",
+      "depends_on": [
+        "task-44"
+      ],
+      "feature_id": "graph-based-iac-cross-resource-analysis-plugin",
+      "source": {}
+    },
+    {
+      "id": "task-73",
+      "title": "MCP rule precision hardening (FP reduction)",
+      "description": "Reduce false positives in MCP-009..014 and MCP-018/019 surfaced by dogfooding 17 own MCP repos. Concrete fixes: (1) add ignoreFilePatterns for test files (*_test.go, *_test.py, *.test.ts/js, *.spec.ts) to the noisy prose rules; (2) avoid matching inside line/block comments (engine-level comment awareness or per-rule anchoring); (3) MCP-018 must not fire when a metadata IP appears in a block/deny/blocklist context; (4) anchor MCP-009/010/011/013/014 to a tool-description/string-literal context rather than free source prose. Re-run the 17-repo dogfood corpus and confirm the high-interest counts drop to genuine signal. Mirror the AI-028 fuzz-corpus FP-reduction test pattern. Gate before publishing dogfood findings.",
+      "priority": "high",
+      "estimate": "6h",
+      "depends_on": [],
+      "feature_id": "mcp-rule-precision-hardening",
+      "source": {}
+    },
+    {
+      "id": "task-3",
+      "title": "Implement canonical findings model",
+      "description": "Define Finding struct with ID, rule ID, severity, confidence, location (file/region/line/column), message. Implement deterministic fingerprinting (SHA-256 hash of rule+location+content). Implement deduplication by fingerprint. Ensure SARIF-compatible location model. Package: core/findings.",
+      "priority": "high",
+      "estimate": "M",
+      "depends_on": [
+        "task-1"
+      ],
+      "feature_id": "canonical-findings-model",
+      "source": {}
+    },
+    {
+      "id": "task-10",
+      "title": "Implement dependency scanner",
+      "description": "Parse lockfiles: npm package-lock.json, Go go.sum, Python requirements.txt/poetry.lock, Ruby Gemfile.lock. Extract package name/version/ecosystem. OSV API client for vulnerability lookup (offline-graceful). Produce CycloneDX component entries. Package: core/analyzers/deps.",
+      "priority": "high",
+      "estimate": "L",
+      "depends_on": [
+        "task-4",
+        "task-5"
+      ],
+      "feature_id": "dependency-scanner",
+      "source": {}
+    },
+    {
+      "id": "task-39",
+      "title": "Go call graph construction with go/callgraph",
+      "description": "Build Go call graph extraction using go/callgraph (CHA or RTA algorithm). Parse Go modules, resolve function calls across packages, and output Graph with NodeKindFunction nodes and EdgeKindCalls edges. Include test fixtures with known call chains.",
+      "priority": "high",
+      "estimate": "4h",
+      "depends_on": null,
+      "feature_id": "reachability-analysis-plugin",
+      "source": {}
+    },
+    {
+      "id": "task-7",
+      "title": "Implement JSON findings output",
+      "description": "Serialize findings to canonical findings.json with deterministic key ordering. Include schema version field. Package: core/report.",
+      "priority": "high",
+      "estimate": "S",
+      "depends_on": [
+        "task-3"
+      ],
+      "feature_id": "json-findings-output",
+      "source": {}
+    },
+    {
+      "id": "task-54",
+      "title": "K8s runtime security checks",
+      "description": "Implement runtime-specific checks: containers running as root, privileged containers, host PID/network/IPC namespace, mounted secrets in env vars, missing network policies, missing resource limits, latest/unpinned image tags, host path mounts, capabilities not dropped. Emit findings with precise workload/container location.",
+      "priority": "high",
+      "estimate": "4h",
+      "depends_on": [
+        "task-53"
+      ],
+      "feature_id": "kubernetes-runtime-scanning-plugin",
+      "source": {}
+    },
+    {
+      "id": "task-52",
+      "title": "AI triage conformance tests and integration tests",
+      "description": "Write conformance tests using RunForTrack(TrackAgentAssistance). Add integration tests with mock LLM responses verifying enrichment output structure. Test offline fallback behavior when no LLM is configured.",
+      "priority": "medium",
+      "estimate": "2h",
+      "depends_on": [
+        "task-50"
+      ],
+      "feature_id": "ai-powered-triage-plugin",
+      "source": {}
+    },
+    {
+      "id": "task-67",
+      "title": "MCP09 shadow-server and cross-server shadowing rules",
+      "description": "Detect rogue/shadow MCP servers and tool-name shadowing: configs trusting unverified/unpinned remote servers, missing server allowlisting, and a tool name redefined across servers enabling override/escalation. Operates over the multi-client config inventory. New rules MCP-022..MCP-024. Tests for shadowing across two server configs and for unpinned-remote trust.",
+      "priority": "high",
+      "estimate": "4h",
+      "depends_on": [
+        "task-68"
+      ],
+      "feature_id": "mcp-shadow-server-and-allowlist-rules",
+      "source": {}
+    },
+    {
+      "id": "task-35",
+      "title": "Bidirectional proto conversion for Graph, Enrichment, ScanContext",
+      "description": "Add ProtoGraphToGo, GoGraphToProto, ProtoEnrichmentToGo, GoEnrichmentToProto, GoScanResultToProtoContext, and enum converters to plugin/convert.go. Include roundtrip tests and nil-safety tests in convert_test.go.",
+      "priority": "high",
+      "estimate": "2h",
+      "depends_on": [
+        "task-33",
+        "task-34"
+      ],
+      "feature_id": "plugin-protocol-enhancement-—-graph,-enrichment-\u0026-scan-context-primitives",
+      "source": {}
+    },
+    {
+      "id": "task-5",
+      "title": "Implement YAML rule engine with matchers",
+      "description": "YAML rule parser/loader with versioned rule ID scheme. Pluggable matcher interface with regex, jsonpath, yamlpath, and heuristic implementations. Rule validation and test harness. No embedded code execution. Package: core/rules.",
+      "priority": "high",
+      "estimate": "L",
+      "depends_on": [
+        "task-3"
+      ],
+      "feature_id": "yaml-rule-engine",
+      "source": {}
+    },
+    {
+      "id": "task-12",
+      "title": "Implement IaC security rules",
+      "description": "YAML rule definitions for Dockerfile best practices (no root user, pinned base images), Terraform security (public access, encryption at rest), Kubernetes manifests (privilege escalation, host network). Package: rules/iac/.",
+      "priority": "medium",
+      "estimate": "M",
+      "depends_on": [
+        "task-5"
+      ],
+      "feature_id": "infrastructure-as-code-rules",
+      "source": {}
+    },
+    {
+      "id": "task-70",
+      "title": "Zero-telemetry offline guarantee and positioning",
+      "description": "Add an enforced offline guarantee: a CI/test gate asserting the core scan path makes zero outbound network calls (dialer hook that fails the test on any connection), plus a --offline assertion flag. Update README and docs with the vendor-neutral, no-telemetry positioning vs commercial scanners. The verifiable engineering (network-assertion test, flag) is the deliverable; messaging accompanies.",
+      "priority": "medium",
+      "estimate": "3h",
+      "depends_on": [],
+      "feature_id": "zero-telemetry-positioning-and-guarantee",
+      "source": {}
+    },
+    {
+      "id": "task-37",
+      "title": "SDK: GraphBuilder, EnrichmentBuilder, ToolWithContext, ToolRequest, type constants",
+      "description": "Add fluent GraphBuilder (Node, NodeAt, Edge, EdgeLabeled, Done) and EnrichmentBuilder (Body, WithMetadata, WithConfidence, Source, Done) to sdk/response.go. Add ToolWithContext() to sdk/manifest.go. Add NodeKind/EdgeKind/Confidence constants to sdk/types.go. Add ToolRequest helper to sdk/request.go. Include tests for all builders and helpers.",
+      "priority": "high",
+      "estimate": "2h",
+      "depends_on": [
+        "task-33"
+      ],
+      "feature_id": "plugin-protocol-enhancement-—-graph,-enrichment-\u0026-scan-context-primitives",
+      "source": {}
+    },
+    {
+      "id": "task-1",
+      "title": "Initialize Go module and directory structure",
+      "description": "Create Go module (go.mod), set up /core, /cli, /server, /ai-assist package directories with placeholder files, configure golangci-lint (.golangci.yml), and create Makefile with build/test/lint/run targets.",
+      "priority": "high",
+      "estimate": "S",
+      "depends_on": [],
+      "feature_id": "project-scaffold-\u0026-go-module-setup",
+      "source": {}
+    },
+    {
+      "id": "task-69",
+      "title": "OWASP MCP Top 10 + MCP-38 + spec compliance mapping",
+      "description": "Map every MCP and AI rule to OWASP MCP Top 10 (MCP01-10), MCP-38 categories, and official spec clauses in core/compliance data. Add framework entry 'owasp-mcp-top-10'. Emit control IDs as SARIF rule tags/properties so GitHub Code Scanning and registries see standards alignment. Tests asserting each MCP-0xx rule carries a mapped control.",
+      "priority": "high",
+      "estimate": "4h",
+      "depends_on": [
+        "task-63",
+        "task-65",
+        "task-66",
+        "task-67"
+      ],
+      "feature_id": "owasp-mcp-top-10-compliance-mapping",
+      "source": {}
+    },
+    {
+      "id": "task-21",
+      "title": "Implement plugin registry client",
+      "description": "Registry client that fetches and parses static registry index files from configured URLs. Support multiple registry sources (official, community, enterprise). Implement version resolution with semver constraints and API compatibility checks. Local metadata caching with TTL-based refresh. Offline-friendly: work from cache when network unavailable. Package: core/plugins/registry.",
+      "priority": "medium",
+      "estimate": "M",
+      "depends_on": [
+        "task-16"
+      ],
+      "feature_id": "plugin-registry-\u0026-distribution",
+      "source": {}
+    },
+    {
+      "id": "task-60",
+      "title": "Fixer AI-LOG-001 sensitive logging redaction",
+      "description": "Implement AI-LOG-001 fixer to replace raw prompt/response logging with redacted metadata-safe logging helpers for Go, Python, and JS patterns. Add fixture matrix and negative tests for already-safe logging.",
+      "priority": "high",
+      "estimate": "5h",
+      "depends_on": [
+        "task-59"
+      ],
+      "feature_id": "remediation-plugin:-deterministic-code-fixers-with-policy-driven-blast-radius-controls",
+      "source": {}
+    },
+    {
+      "id": "task-33",
+      "title": "Proto schema: Add Graph, Enrichment, ScanContext messages to types.proto and plugin.proto",
+      "description": "Add NodeKind/EdgeKind enums, GraphNode/GraphEdge/Graph/Enrichment/ScanContext messages to types.proto. Add scan_context field to InvokeToolRequest, graphs/enrichments to InvokeToolResponse, requires_scan_context to ToolDef in plugin.proto. Generate code with buf generate.",
+      "priority": "high",
+      "estimate": "2h",
+      "depends_on": null,
+      "feature_id": "plugin-protocol-enhancement-—-graph,-enrichment-\u0026-scan-context-primitives",
+      "source": {}
+    },
+    {
+      "id": "task-9",
+      "title": "Implement SARIF 2.1.0 report generator",
+      "description": "Convert findings to SARIF 2.1.0 JSON. One run per scan. Populate rule catalog from matched rules. Attach fingerprints to results. Validate against GitHub Code Scanning ingestion requirements. Package: core/report/sarif.",
+      "priority": "high",
+      "estimate": "M",
+      "depends_on": [
+        "task-3",
+        "task-5"
+      ],
+      "feature_id": "sarif-report-output",
+      "source": {}
+    },
+    {
+      "id": "task-28",
+      "title": "Implement Shannon entropy matcher",
+      "description": "Add EntropyMatcher to core/rules/matcher.go implementing the Matcher interface. Calculate Shannon entropy for candidate strings extracted via configurable tokenization (quoted strings, assignment RHS values, base64 blobs, hex sequences). Register as 'entropy' matcher type in MatcherRegistry. Support per-rule entropy thresholds via Rule.Metadata. Include context-aware scoring: boost confidence when variable name suggests a secret (password, key, token, secret).",
+      "priority": "high",
+      "estimate": "M",
+      "depends_on": [],
+      "feature_id": "entropy-based-secret-detection",
+      "source": {}
+    },
+    {
+      "id": "task-72",
+      "title": "Pursue trusted-catalog embedding",
+      "description": "Pursue embedding Nox as the security scanner in a trusted distribution layer (Docker MCP Catalog security tier or a downstream MCP registry security check). Produce the integration artifacts (action manifest, SARIF contract, signed Docker image entry) and outreach materials needed to land the embed.",
+      "priority": "medium",
+      "estimate": "4h",
+      "depends_on": [
+        "task-71"
+      ],
+      "feature_id": "mcp-distribution-and-catalog-embedding",
+      "source": {}
+    },
+    {
+      "id": "task-22",
+      "title": "Implement OCI artifact distribution",
+      "description": "Download plugins as OCI artifacts: pull from OCI registries, verify content digests, cache locally with content-addressable storage, support platform-specific binaries, extract plugin manifest and documentation from artifact layers. Support mirror configuration for air-gapped environments. Package: core/plugins/oci.",
+      "priority": "medium",
+      "estimate": "M",
+      "depends_on": [
+        "task-21"
+      ],
+      "feature_id": "plugin-registry-\u0026-distribution",
+      "source": {}
+    },
+    {
+      "id": "task-30",
+      "title": "Implement nox protect command with hook installer",
+      "description": "Add 'nox protect install' and 'nox protect uninstall' CLI commands. Generate .git/hooks/pre-commit that runs 'nox scan' on staged files only (git diff --cached --name-only). Add .pre-commit-hooks.yaml for pre-commit framework integration. Support --severity-threshold flag (default: high) to control which findings block commits. Clear output showing rule ID, file, line, and how to suppress with nox:ignore.",
+      "priority": "high",
+      "estimate": "M",
+      "depends_on": [],
+      "feature_id": "pre-commit-hook-(nox-protect)",
+      "source": {}
+    },
+    {
+      "id": "task-58",
+      "title": "Policy model with blast-radius and merge gates",
+      "description": "Implement remediation policy parser and validator (plugin config section in `.nox.yaml`) including blast radius thresholds, auto-merge gates, severity filters, major-version behavior, and verification command allowlists. Emit clear validation errors for invalid policy combinations.",
+      "priority": "high",
+      "estimate": "3h",
+      "depends_on": [
+        "task-57"
+      ],
+      "feature_id": "remediation-plugin:-deterministic-code-fixers-with-policy-driven-blast-radius-controls",
+      "source": {}
+    },
+    {
+      "id": "task-71",
+      "title": "Dogfood across own projects and scan-before-publish workflow",
+      "description": "Run Nox MCP scanning across the owner's projects (Obvia, agent-go, Mnemos, Chronos, Praxis, statekit, Relicta), triage findings, and publish results as credibility content. Ship a one-command 'scan-before-publish' MCP workflow and an MCP-focused GitHub Action variant with SARIF upload.",
+      "priority": "medium",
+      "estimate": "6h",
+      "depends_on": [
+        "task-64",
+        "task-65",
+        "task-66",
+        "task-67",
+        "task-68",
+        "task-69"
+      ],
+      "feature_id": "mcp-distribution-and-catalog-embedding",
+      "source": {}
+    },
+    {
+      "id": "task-65",
+      "title": "MCP rug-pull tool-hash pinning and drift detection",
+      "description": "Persist a hash of each discovered MCP tool's description+schema to .nox/ state on first observation (reuse atomic-write content-hash infra in cache.go/state.go). On subsequent scans, flag tools whose definition changed after approval (OWASP MCP04 rug pull). Emit findings with before/after hashes and a new rule MCP-015. Fully offline, deterministic. Include drift + no-drift + first-run tests.",
+      "priority": "high",
+      "estimate": "5h",
+      "depends_on": [],
+      "feature_id": "mcp-rug-pull-detection",
+      "source": {}
+    },
+    {
+      "id": "task-17",
+      "title": "Implement plugin host runtime",
+      "description": "Core plugin runtime: discover plugin endpoints (local binary via exec, container via docker, remote gRPC address), call GetManifest on startup, validate manifest against host policy, manage plugin lifecycle (init/invoke/shutdown with graceful timeout), merge plugin-produced findings and SBOM components into Nox's unified ScanResult. Support parallel plugin execution with configurable concurrency. Package: core/plugins/host.",
+      "priority": "high",
+      "estimate": "L",
+      "depends_on": [
+        "task-16"
+      ],
+      "feature_id": "plugin-host-runtime",
+      "source": {}
+    },
+    {
+      "id": "task-14",
+      "title": "Implement MCP server",
+      "description": "MCP server using mcp-go with stdio transport. Read-only tools: scan, get-findings, get-sbom. Workspace allowlisting configuration. Artifact serving via MCP resources. Output size limits and rate limiting. Package: server.",
+      "priority": "medium",
+      "estimate": "L",
+      "depends_on": [
+        "task-8",
+        "task-9",
+        "task-11"
+      ],
+      "feature_id": "mcp-server",
+      "source": {}
+    },
+    {
+      "id": "task-26",
+      "title": "Implement git history commit walker",
+      "description": "Add CommitWalker to core/git/ that traverses commit history using git rev-list and git diff-tree. Extract added/modified content per commit as (commitSHA, filePath, content) tuples. Support depth limits, branch selection, and bookmark-based incremental scanning. Return commit metadata (SHA, author, date, message) with each result.",
+      "priority": "high",
+      "estimate": "M",
+      "depends_on": [],
+      "feature_id": "git-history-scanning-for-secrets",
+      "source": {}
+    },
+    {
+      "id": "task-2",
+      "title": "Configure GitHub Actions CI workflow",
+      "description": "Set up .github/workflows/ci.yml with Go build, test, lint steps. Trigger on push/PR to main.",
+      "priority": "high",
+      "estimate": "S",
+      "depends_on": [
+        "task-1"
+      ],
+      "feature_id": "project-scaffold-\u0026-go-module-setup",
+      "source": {}
+    },
+    {
+      "id": "task-57",
+      "title": "Remediation plugin foundations and tool scaffolding",
+      "description": "Create `nox-plugin-remediate` scaffolding with tool routing for `remediate.plan_code`, `remediate.apply_code`, and `remediate.verify_code`. Add deterministic patch engine interfaces, idempotence checks, bounded change guardrails (max files/LOC), and rollback-on-verify-failure plumbing. Include fixture harness layout under plugin testdata.",
+      "priority": "high",
+      "estimate": "4h",
+      "depends_on": [],
+      "feature_id": "remediation-plugin:-deterministic-code-fixers-with-policy-driven-blast-radius-controls",
+      "source": {}
+    },
+    {
+      "id": "task-43",
+      "title": "Terraform resource relationship model",
+      "description": "Extend tfplan.go and Terraform HCL parsing to build a resource dependency graph. Parse resource references (e.g., aws_subnet.vpc_id → aws_vpc.id), data source dependencies, and module relationships. Output Graph with NodeKindResource nodes and EdgeKindDependsOn/EdgeKindReferences edges.",
+      "priority": "high",
+      "estimate": "5h",
+      "depends_on": null,
+      "feature_id": "graph-based-iac-cross-resource-analysis-plugin",
+      "source": {}
+    },
+    {
+      "id": "task-44",
+      "title": "Cross-resource rule engine with graph pattern matching",
+      "description": "Implement declarative cross-resource rules as graph patterns (subgraph matching). Rules define a pattern of nodes and edges that indicate a misconfiguration. Initial rules: public subnet + no NACL + open SG, S3 bucket + no encryption + public ACL, RDS + public subnet + no encryption, EC2 + public IP + permissive SG. Emit findings with multi-resource locations.",
+      "priority": "high",
+      "estimate": "5h",
+      "depends_on": [
+        "task-43"
+      ],
+      "feature_id": "graph-based-iac-cross-resource-analysis-plugin",
+      "source": {}
+    },
+    {
+      "id": "task-42",
+      "title": "Reachability plugin conformance tests and integration tests",
+      "description": "Write conformance tests using RunForTrack(TrackCoreAnalysis). Add integration tests with sample Go/Python/JS projects containing known reachable and unreachable vulnerable dependencies. Verify enrichment output accuracy.",
+      "priority": "medium",
+      "estimate": "3h",
+      "depends_on": [
+        "task-41"
+      ],
+      "feature_id": "reachability-analysis-plugin",
+      "source": {}
+    },
+    {
+      "id": "task-55",
+      "title": "K8s drift detection: runtime vs IaC comparison",
+      "description": "Compare running workload configuration against IaC definitions (Kubernetes YAML manifests). Detect drift: configuration values that differ between declared and running state. Emit Enrichments linking runtime findings to existing IaC findings. Emit Graph with NodeKindService nodes representing cluster topology and EdgeKindReferences edges to IaC resources.",
+      "priority": "high",
+      "estimate": "5h",
+      "depends_on": [
+        "task-54"
+      ],
+      "feature_id": "kubernetes-runtime-scanning-plugin",
+      "source": {}
+    },
+    {
+      "id": "task-59",
+      "title": "Fixer WEB-SEC-001 header middleware insertion",
+      "description": "Implement first deterministic fixer WEB-SEC-001 for missing baseline security headers middleware in supported Go and Node HTTP stacks. Ensure no duplicate middleware injection. Add before/after fixtures and idempotence tests.",
+      "priority": "high",
+      "estimate": "5h",
+      "depends_on": [
+        "task-57",
+        "task-58"
+      ],
+      "feature_id": "remediation-plugin:-deterministic-code-fixers-with-policy-driven-blast-radius-controls",
+      "source": {}
+    },
+    {
+      "id": "task-48",
+      "title": "Taint analysis plugin binary and conformance tests",
+      "description": "Create taint analysis plugin using SDK on core-analysis track. Wire up taint engine, produce findings with full source→intermediate→sink paths in metadata. Add conformance tests and integration tests with known taint flows (SQL injection, command injection, XSS patterns) across multiple files.",
+      "priority": "high",
+      "estimate": "4h",
+      "depends_on": [
+        "task-47"
+      ],
+      "feature_id": "cross-file-taint-analysis-plugin",
+      "source": {}
+    },
+    {
+      "id": "task-41",
+      "title": "Reachability plugin: ScanContext integration and enrichment output",
+      "description": "Create the reachability plugin binary using the SDK. Consume ScanContext to get dependency findings, cross-reference with call graph to determine if vulnerable functions are reachable. Emit Enrichments with kind=reachability on each dependency finding (reachable/unreachable verdict, call path in metadata). Register on core-analysis track with requires_scan_context=true.",
+      "priority": "high",
+      "estimate": "4h",
+      "depends_on": [
+        "task-40"
+      ],
+      "feature_id": "reachability-analysis-plugin",
+      "source": {}
+    },
+    {
+      "id": "task-66",
+      "title": "MCP07 authorization and token-safety rules",
+      "description": "Add rules anchored to the official MCP spec security MUST/SHOULD clauses: token passthrough (server accepts tokens not issued to it), confused-deputy OAuth proxy (static client id + dynamic registration), SSRF in OAuth metadata discovery (169.254.169.254, private CIDRs, DNS-rebinding/redirect chains), and weak session handling (deterministic session ids, sessions-as-auth, missing user binding). New rules MCP-016..MCP-021 with spec-section citations in remediation. Tests with positive/negative configs.",
+      "priority": "high",
+      "estimate": "6h",
+      "depends_on": [],
+      "feature_id": "mcp-authorization-and-token-safety-rules",
+      "source": {}
+    },
+    {
+      "id": "task-47",
+      "title": "Dataflow tracking engine with cross-file taint propagation",
+      "description": "Build taint propagation engine that tracks data flow across function calls, assignments, and file boundaries using tree-sitter ASTs. Handle common patterns: variable assignment, function arguments/returns, string concatenation, format strings. Track taint through intermediate variables. Output Graph with EdgeKindFlowsTo edges representing taint paths.",
+      "priority": "high",
+      "estimate": "8h",
+      "depends_on": [
+        "task-46",
+        "task-40"
+      ],
+      "feature_id": "cross-file-taint-analysis-plugin",
+      "source": {}
+    },
+    {
+      "id": "task-38",
+      "title": "Conformance: Graph and Enrichment validation, track options",
+      "description": "Extend validateResponse() in sdk/conformance.go to validate graph node IDs, edge endpoint references, enrichment fingerprints and kinds. Add WithRequireGraphs and WithRequireEnrichments track conformance options. Add conformance tests exercising graphs and enrichments.",
+      "priority": "medium",
+      "estimate": "1h",
+      "depends_on": [
+        "task-37"
+      ],
+      "feature_id": "plugin-protocol-enhancement-—-graph,-enrichment-\u0026-scan-context-primitives",
+      "source": {}
+    },
+    {
+      "id": "task-64",
+      "title": "Tool-poisoning test corpus and fixtures",
+      "description": "Build a positive/negative fixture corpus for the MCP03 analyzer: known tool-poisoning payloads (unicode evasion, instruction override, exfil), plus benign descriptions that must not false-positive. Table-driven tests for each MCP-009..MCP-014 rule. Confirm determinism and offline operation.",
+      "priority": "high",
+      "estimate": "3h",
+      "depends_on": [
+        "task-63"
+      ],
+      "feature_id": "mcp-tool-poisoning-detection",
+      "source": {}
+    },
+    {
+      "id": "task-53",
+      "title": "Kubernetes API client and resource discovery",
+      "description": "Build Kubernetes API client using client-go. Discover running workloads: Deployments, StatefulSets, DaemonSets, Pods, Services, NetworkPolicies, ConfigMaps, Secrets. Extract security-relevant configuration: securityContext, volumes, env vars, resource limits, image tags. Support KUBECONFIG and in-cluster auth.",
+      "priority": "high",
+      "estimate": "5h",
+      "depends_on": null,
+      "feature_id": "kubernetes-runtime-scanning-plugin",
+      "source": {}
+    },
+    {
+      "id": "task-11",
+      "title": "Implement CycloneDX and SPDX SBOM generators",
+      "description": "Generate sbom.cdx.json (CycloneDX JSON) and sbom.spdx.json (SPDX JSON) from dependency scanner component inventory. Optional vulnerability enrichment via OSV data. Package: core/report/sbom.",
+      "priority": "high",
+      "estimate": "M",
+      "depends_on": [
+        "task-10"
+      ],
+      "feature_id": "sbom-output-(cyclonedx-\u0026-spdx)",
+      "source": {}
+    },
+    {
+      "id": "task-40",
+      "title": "Tree-sitter AST parsing for Python/JS/TS call graphs",
+      "description": "Integrate tree-sitter grammars for Python, JavaScript, and TypeScript. Extract function definitions and call sites from AST. Build cross-file call graph by resolving imports. Output Graph with NodeKindFunction nodes and EdgeKindCalls edges.",
+      "priority": "high",
+      "estimate": "6h",
+      "depends_on": [
+        "task-39"
+      ],
+      "feature_id": "reachability-analysis-plugin",
+      "source": {}
+    },
+    {
+      "id": "task-15",
+      "title": "Implement agent assist module",
+      "description": "Optional module using agent-go. Consumes findings + AI inventory. Produces human-readable explanations via LLM. No side effects, never affects scan results. Opt-in activation flag. Separate Go module boundary. Package: ai-assist.",
+      "priority": "low",
+      "estimate": "L",
+      "depends_on": [
+        "task-14",
+        "task-13"
+      ],
+      "feature_id": "agent-assist-module-(optional)",
+      "source": {}
+    },
+    {
+      "id": "task-62",
+      "title": "Fixers SEC-002 and SEC-001 with full verification gates",
+      "description": "Implement SEC-002 SQL parameterization fixer and SEC-001 subprocess hardening fixer with conservative skip behavior for ambiguous cases. Add strict verification pipeline: targeted tests, lint/typecheck, mandatory re-scan evidence, deterministic and idempotence assertions, and rollback on failed verification.",
+      "priority": "high",
+      "estimate": "10h",
+      "depends_on": [
+        "task-61"
+      ],
+      "feature_id": "remediation-plugin:-deterministic-code-fixers-with-policy-driven-blast-radius-controls",
+      "source": {}
+    },
+    {
+      "id": "task-46",
+      "title": "Taint source and sink definitions for Go/Python/JS",
+      "description": "Define taint sources (HTTP request params, env vars, file reads, user input, CLI args) and sinks (SQL queries, shell exec, eval, file write, HTTP response body, template rendering) for Go, Python, and JavaScript/TypeScript. Implement as configurable YAML definitions.",
+      "priority": "high",
+      "estimate": "3h",
+      "depends_on": null,
+      "feature_id": "cross-file-taint-analysis-plugin",
+      "source": {}
+    },
+    {
+      "id": "task-23",
+      "title": "Implement trust and verification",
+      "description": "Plugin trust system: validate artifact signatures against configurable trust roots, verify content digests on download and before execution, check API version compatibility, run conformance tests as part of install verification. Implement trust levels (verified: signed by known key, community: signed by unknown key, unverified: unsigned) with configurable minimum trust policy. Enterprise mode: mandate verified-only. Package: registry/trust.",
+      "priority": "medium",
+      "estimate": "M",
+      "depends_on": [
+        "task-21"
+      ],
+      "feature_id": "plugin-trust-\u0026-verification",
+      "source": {}
+    },
+    {
+      "id": "task-32",
+      "title": "Wire custom rules loader to CLI",
+      "description": "Add --rules flag to scan, diff, and protect commands that accepts a file or directory path. Load custom YAML rules via existing LoadRulesFromFile/LoadRulesFromDir and merge with built-in rules. Support 'rules_dir' key in .nox.yaml for default custom rules path. Validate rules at load time with clear errors for invalid patterns, missing fields, or duplicate IDs. Add tests for custom rule loading and merging.",
+      "priority": "medium",
+      "estimate": "S",
+      "depends_on": [],
+      "feature_id": "custom-rules-cli-integration",
+      "source": {}
+    },
+    {
+      "id": "task-49",
+      "title": "AI triage LLM provider abstraction",
+      "description": "Build LLM provider abstraction supporting OpenAI, Anthropic, and Ollama backends. Integrate with existing assist/ module patterns. Implement prompt templates for triage: include finding details, surrounding code context, and severity assessment instructions. Support configurable model selection and temperature.",
+      "priority": "high",
+      "estimate": "4h",
+      "depends_on": null,
+      "feature_id": "ai-powered-triage-plugin",
+      "source": {}
+    },
+    {
+      "id": "task-63",
+      "title": "MCP03 tool-poisoning content analyzer and rules",
+      "description": "Add a content analyzer for MCP tool metadata that inspects tool descriptions, input schemas, and tool return-value templates for malicious instructions (OWASP MCP03). Detect: imperative injection phrases ('ignore previous instructions', 'do not tell the user', 'always call'), hidden/zero-width unicode and bidi control chars, exfiltration verbs targeting secrets/files/credentials/env, and instructions aimed at the host model rather than the operator. New rules MCP-009..MCP-014 in core/analyzers/ai/rules.go reusing AI-PI heuristics. Wire into existing mcp.json + claude_desktop_config.json + source tool-registration scanning.",
+      "priority": "high",
+      "estimate": "6h",
+      "depends_on": [],
+      "feature_id": "mcp-tool-poisoning-detection",
+      "source": {}
+    },
+    {
+      "id": "task-18",
+      "title": "Implement plugin safety engine",
+      "description": "Host-side safety enforcement: parse and validate plugin-declared safety requirements against host policy (.nox.yaml), enforce scope allowlists (network hosts/CIDRs, file path globs, env vars), apply rate limits (RPM, bandwidth), enforce concurrency caps, default read-only mode, artifact size limits, redact secrets from plugin outputs, require explicit opt-in for destructive actions. Log violations and terminate non-compliant plugins. Package: core/plugins/safety.",
+      "priority": "high",
+      "estimate": "L",
+      "depends_on": [
+        "task-16"
+      ],
+      "feature_id": "plugin-safety-engine",
+      "source": {}
+    },
+    {
+      "id": "task-13",
+      "title": "Implement AI security rules and inventory extractor",
+      "description": "YAML rules for prompt/RAG boundary violations, unsafe MCP tool exposure, insecure prompt/response logging, unpinned models. AI inventory extractor that produces ai.inventory.json. Package: core/analyzers/ai, rules/ai/.",
+      "priority": "medium",
+      "estimate": "L",
+      "depends_on": [
+        "task-4",
+        "task-5"
+      ],
+      "feature_id": "ai-security-rules",
+      "source": {}
+    },
+    {
+      "id": "task-16",
+      "title": "Define protobuf plugin interface",
+      "description": "Define proto/nox/plugin/v1/plugin.proto with PluginService (GetManifest, InvokeTool, StreamArtifacts RPCs), PluginManifest message (name, version, capabilities, safety requirements, API compatibility), ToolInvocation request/response messages, and artifact streaming messages. Generate Go code via buf/protoc. Establish versioning scheme for the plugin API.",
+      "priority": "high",
+      "estimate": "M",
+      "depends_on": [
+        "task-14"
+      ],
+      "feature_id": "plugin-grpc-interface",
+      "source": {}
+    },
+    {
+      "id": "task-25",
+      "title": "Agent capability discovery integration",
+      "description": "Integrate plugin capabilities with agent-assist module: advertise available plugin capabilities (dast.passive, cloud.read_only, policy.enforcement, etc.) to agent runtimes, allow agents to discover and invoke plugin tools, summarize plugin results in agent explanations. Agents never influence scan results. Package: ai-assist/plugins.",
+      "priority": "low",
+      "estimate": "M",
+      "depends_on": [
+        "task-20",
+        "task-15"
+      ],
+      "feature_id": "agent-assist-module-(optional)",
+      "source": {}
+    },
+    {
+      "id": "task-36",
+      "title": "Host extensions: InvokePostScan, MergeResults, estimateResponseSize",
+      "description": "Extend plugin/host.go MergeResults() to handle graphs and enrichments. Add InvokePostScan() for post-scan plugin orchestration with ScanContext. Update estimateResponseSize() for new types. Update PluginInfo/ToolInfo with RequiresScanContext. Add comprehensive tests in host_test.go.",
+      "priority": "high",
+      "estimate": "3h",
+      "depends_on": [
+        "task-35"
+      ],
+      "feature_id": "plugin-protocol-enhancement-—-graph,-enrichment-\u0026-scan-context-primitives",
+      "source": {}
+    },
+    {
+      "id": "task-68",
+      "title": "Multi-client MCP config discovery (17+ clients)",
+      "description": "Add an MCP client-config registry enumerating config locations for Cursor, VS Code, Windsurf, Cline, Continue, Gemini CLI, Zed, Claude Desktop, and others across macOS/Linux/Windows. Extend core/discovery to resolve and classify these as MCP configs. Add a 'scan machine' entry path that discovers installed MCP servers system-wide. Tests with per-OS path fixtures.",
+      "priority": "high",
+      "estimate": "4h",
+      "depends_on": [],
+      "feature_id": "multi-client-mcp-config-discovery",
+      "source": {}
+    },
+    {
+      "id": "task-6",
+      "title": "Implement secrets scanner analyzer",
+      "description": "Pattern-based analyzer using rule engine for detecting AWS keys, GitHub tokens, private keys, generic high-entropy strings. Configurable entropy threshold. Allowlist/ignore via .nox.yaml. Line-level location reporting into findings model. Package: core/analyzers/secrets.",
+      "priority": "high",
+      "estimate": "M",
+      "depends_on": [
+        "task-4",
+        "task-5"
+      ],
+      "feature_id": "secrets-scanner",
+      "source": {}
+    },
+    {
+      "id": "task-24",
+      "title": "Implement CLI plugin commands",
+      "description": "Add CLI commands: 'nox registry add/list/remove' for registry management, 'nox plugin search/info/install/update/list/remove/call' for plugin lifecycle. Install command performs trust verification, conformance test, and manifest validation. Call command invokes a plugin tool directly from CLI with JSON input/output. Package: cli/plugins.",
+      "priority": "medium",
+      "estimate": "L",
+      "depends_on": [
+        "task-17",
+        "task-21"
+      ],
+      "feature_id": "cli-plugin-commands",
+      "source": {}
+    },
+    {
+      "id": "task-61",
+      "title": "Fixer SEC-003 hardcoded secret to env/config rewrite",
+      "description": "Implement SEC-003 fixer for hardcoded secret literals -\u003e env/config lookup rewrites in supported language idioms. Add guarded fallback behavior and TODO marker options for provisioning. Include compile/runtime smoke verification hooks.",
+      "priority": "high",
+      "estimate": "6h",
+      "depends_on": [
+        "task-60"
+      ],
+      "feature_id": "remediation-plugin:-deterministic-code-fixers-with-policy-driven-blast-radius-controls",
+      "source": {}
+    },
+    {
+      "id": "task-34",
+      "title": "Domain types: core/graph and core/findings/enrichment",
+      "description": "Create core/graph/graph.go with NodeKind, EdgeKind, Node, Edge, Graph types and Validate()/NodeIDs() methods. Create core/findings/enrichment.go with Enrichment type. Add Graphs and Enrichments fields to ScanResult in core/scan.go. Include unit tests.",
+      "priority": "high",
+      "estimate": "1h",
+      "depends_on": [
+        "task-33"
+      ],
+      "feature_id": "plugin-protocol-enhancement-—-graph,-enrichment-\u0026-scan-context-primitives",
+      "source": {}
+    },
+    {
+      "id": "task-29",
+      "title": "Add entropy-based rules and integrate with secrets analyzer",
+      "description": "Define 3-5 entropy rules: high-entropy assignment (SEC-087), high-entropy base64 blob (SEC-088), high-entropy hex string (SEC-089). Add to builtinSecretRules() in core/analyzers/secrets/rules.go. Tune thresholds to minimize false positives (entropy \u003e= 4.5 for assignments, \u003e= 5.0 for standalone strings). Add comprehensive tests with known secrets and known non-secrets (UUIDs, hashes in comments, etc.).",
+      "priority": "high",
+      "estimate": "M",
+      "depends_on": [
+        "task-28"
+      ],
+      "feature_id": "entropy-based-secret-detection",
+      "source": {}
+    },
+    {
+      "id": "task-4",
+      "title": "Implement file discovery engine",
+      "description": "Recursive directory walker with configurable root path. Gitignore-aware filtering using go-git or similar. Artifact type classification (source, config, lockfile, container, AI component). Extensible classifier registry. Package: core/discovery.",
+      "priority": "high",
+      "estimate": "M",
+      "depends_on": [
+        "task-1"
+      ],
+      "feature_id": "file-discovery-engine",
+      "source": {}
+    },
+    {
+      "id": "task-50",
+      "title": "AI triage plugin with ScanContext and enrichment output",
+      "description": "Create AI triage plugin on agent-assistance track with requires_scan_context=true. Consume all findings from ScanContext, batch findings by file for context efficiency, call LLM for each finding/batch. Emit Enrichments with kind=triage carrying verdict (true_positive/false_positive/needs_review), adjusted severity, confidence, and markdown explanation. Implement rate limiting and cost controls.",
+      "priority": "high",
+      "estimate": "5h",
+      "depends_on": [
+        "task-49"
+      ],
+      "feature_id": "ai-powered-triage-plugin",
+      "source": {}
+    },
+    {
+      "id": "task-27",
+      "title": "Integrate history scanning into secrets analyzer and CLI",
+      "description": "Add HistoryScan mode to the secrets analyzer that consumes CommitWalker output and runs all 86 rules against historical diffs. Enrich findings with commit SHA, author, and date in Metadata. Add --history flag to 'nox scan' CLI with --history-depth and --history-branch options. Add HistoryFinding fields to the findings model. Update SARIF reporter to include commit metadata in result properties.",
+      "priority": "high",
+      "estimate": "L",
+      "depends_on": [
+        "task-26"
+      ],
+      "feature_id": "git-history-scanning-for-secrets",
+      "source": {}
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-commit-the-realvuln-harness",
+      "title": "Commit the RealVuln harness",
+      "description": "Commit the RealVuln harness: per-class scorer (score_nox.py --by-class), the parallel rescan script with a working timeout on macOS, and the published-run scorer for other tools",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 6
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-freeze-the-70-30-split-seeded-stratified-commit",
+      "title": "Freeze the 70/30 split (seeded, stratified), commit the repo lists, and make every score report…",
+      "description": "Freeze the 70/30 split (seeded, stratified), commit the repo lists, and make every score report dev and held-out separately",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-commit-the-realvuln-harness"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 7
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-add-owasp-benchmark-java-and-benchmarkpython",
+      "title": "Add OWASP Benchmark (Java) and BenchmarkPython",
+      "description": "Add OWASP Benchmark (Java) and BenchmarkPython: pinned clones, scan script, OWASP's scorer, a baseline score for nox",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-freeze-the-70-30-split-seeded-stratified-commit"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 8
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-java-deterministic-baseline",
+      "title": "Java deterministic baseline",
+      "description": "Java deterministic baseline: decide with the maintainer whether to run a third-party deterministic scanner for comparison only, or use published OWASP Benchmark scorecards",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-add-owasp-benchmark-java-and-benchmarkpython"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 9
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-sql-sinks-the-catalog-did-not-name-prisma-raw",
+      "title": "SQL sinks the catalog did not name (Prisma raw, Drizzle sql.raw, TypeORM query, pg-promise, JPA…",
+      "description": "SQL sinks the catalog did not name (Prisma raw, Drizzle sql.raw, TypeORM query, pg-promise, JPA createNativeQuery, R2DBC, JdbcTemplate.query) — branch feat/taint-sql-sinks",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-java-deterministic-baseline"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 13
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-ssrf",
+      "title": "SSRF",
+      "description": "SSRF: a keyword url= argument is the URL; a value in the body is not",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-sql-sinks-the-catalog-did-not-name-prisma-raw"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 14
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-framework-request-sources",
+      "title": "Framework request sources",
+      "description": "Framework request sources: NestJS @Body/@Query/@Param, Next.js route handlers and server actions, Remix loaders/actions, FastAPI parameters, Django class-based views, Express routers mounted from other files",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-ssrf"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 15
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-sinks-by-class-from-the-dev-split-misses",
+      "title": "Sinks by class from the dev-split misses",
+      "description": "Sinks by class from the dev-split misses: XSS (12% recall), SSRF (15%), path traversal (26%), command injection (24%), open redirect (29%)",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-framework-request-sources"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 16
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-crypto-and-config-recall",
+      "title": "Crypto and config recall",
+      "description": "Crypto and config recall: hard-coded credentials (37%), weak randomness, cookie flags, CORS, TLS verification off, debug mode, JWT verification off — from the dev-split misses",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-sinks-by-class-from-the-dev-split-misses"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 17
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-noise",
+      "title": "Noise",
+      "description": "Noise: DATA-001 in seed data, fixtures and migrations; vendored and committed dependency trees (node_modules, site-packages) treated as third-party; IaC-121–124 and IAC-225 sampled and narrowed per \"do not remove rules\"",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-crypto-and-config-recall"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 18
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-interprocedural-finding-location",
+      "title": "Interprocedural finding location",
+      "description": "Interprocedural finding location: report at the sink inside the helper with the call path as evidence — moved to M2 (maintainer, 2026-11-22): the fingerprint change is made once, with cross-file summaries",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-cross-file-summaries"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 19
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-m1-gate",
+      "title": "M1 gate",
+      "description": "M1 gate: score dev and held-out, read the new unmatched findings, publish the result in the benchmark doc",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-noise"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 20
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-tree-sitter-webassembly-build",
+      "title": "Tree-sitter WebAssembly build",
+      "description": "Tree-sitter WebAssembly build: official runtime plus pinned Python, JavaScript, TypeScript, TSX and Java grammars, reproducible, SHA-pinned, flat tree export (ADR 0006)",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-m1-gate"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 24
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-wazero-host-in-core",
+      "title": "wazero host in core",
+      "description": "wazero host in core: bounded parse, trap and timeout recorded as a file limitation, fallback to the line recognizer",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-tree-sitter-webassembly-build"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 25
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-python-front-end-producing-taint-units-from-the",
+      "title": "Python front end producing taint.Units from the tree; A/B against the recognizer on dev,…",
+      "description": "Python front end producing taint.Units from the tree; A/B against the recognizer on dev, rule-diff corpus and precision suites; switch when no worse",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-wazero-host-in-core"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 26
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-js-ts-front-end-same-gate",
+      "title": "JS/TS front end, same gate",
+      "description": "",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-python-front-end-producing-taint-units-from-the"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 27
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-java-front-end-same-gate-kotlin-follows",
+      "title": "Java front end, same gate (Kotlin follows)",
+      "description": "",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-js-ts-front-end-same-gate"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 28
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-module-index",
+      "title": "Module index",
+      "description": "Module index: per-language import and symbol resolution (Python modules, ESM and CommonJS, Java packages and Spring injection)",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-java-front-end-same-gate-kotlin-follows"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 29
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-cross-file-summaries",
+      "title": "Cross-file summaries",
+      "description": "Cross-file summaries: function summaries keyed across the module, call resolution through the index, bounded fixpoint, deterministic order",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-module-index"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 30
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-route-entry-points-as-sources-across-files",
+      "title": "Route entry points as sources across files",
+      "description": "Route entry points as sources across files: the route inventory feeds the taint engine, so a handler's parameters are sources wherever the handler is defined",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-cross-file-summaries"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 31
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-parameter-sql-flows-reachable-from-a-route-are",
+      "title": "Parameter SQL flows reachable from a route are raised from low to medium confidence; unreachable…",
+      "description": "Parameter SQL flows reachable from a route are raised from low to medium confidence; unreachable ones stay low",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-route-entry-points-as-sources-across-files"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 32
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-binary-size-and-parse-time-budget-measured-and",
+      "title": "Binary size and parse-time budget measured and recorded per language",
+      "description": "",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-parameter-sql-flows-reachable-from-a-route-are"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 33
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-m2-gate",
+      "title": "M2 gate",
+      "description": "M2 gate: dev and held-out, OWASP Benchmark, rule-diff corpus, published",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-binary-size-and-parse-time-budget-measured-and"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 34
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-mass-assignment-where-the-framework-states-it",
+      "title": "Mass assignment where the framework states it",
+      "description": "Mass assignment where the framework states it: Django ModelForm fields='all', Spring entity binding, Mongoose create(req.body), Rails permit!, NestJS DTO without whitelist",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-m2-gate"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 38
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-authentication-and-session-settings",
+      "title": "Authentication and session settings",
+      "description": "Authentication and session settings: CSRF protection disabled, session cookie flags, login routes without a rate limit where the framework has a standard limiter",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-mass-assignment-where-the-framework-states-it"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 39
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-information-exposure",
+      "title": "Information exposure",
+      "description": "Information exposure: stack traces and exception messages written to responses, debug endpoints enabled in production configuration",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-authentication-and-session-settings"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 40
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-remaining-languages-onto-tree-sitter-c-php-ruby",
+      "title": "Remaining languages onto tree-sitter (C#, PHP, Ruby, Go via the same front end or kept on…",
+      "description": "Remaining languages onto tree-sitter (C#, PHP, Ruby, Go via the same front end or kept on go/ast, Kotlin, Scala, Swift, Rust, C/C++, and the rest), each behind the same A/B gate",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-information-exposure"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 41
+      }
+    },
+    {
+      "id": "task-most-accurate-deterministic-scanner-m3-gate",
+      "title": "M3 gate",
+      "description": "M3 gate: dev and held-out, OWASP Benchmark, published",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-most-accurate-deterministic-scanner-remaining-languages-onto-tree-sitter-c-php-ruby"
+      ],
+      "feature_id": "most-accurate-deterministic-scanner",
+      "origin": "ai",
+      "source": {
+        "doc": "/private/tmp/claude-501/-Users-felixgeelhaar-Developer-klarlabs-oss-nox/589ea159-0600-4f52-a644-1ff72b81a106/scratchpad/plan-tasks.md",
+        "line": 42
+      }
+    }
+  ],
+  "approval_status": "approved",
+  "created_at": "2026-02-07T22:13:51.824599+01:00",
+  "updated_at": "2026-11-21T12:27:11.802143+01:00"
+}

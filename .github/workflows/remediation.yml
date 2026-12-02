@@ -1,0 +1,47 @@
+name: Nox Remediation
+
+# Thin caller for the org-wide reusable workflow. Everything real — the pinned
+# nox version, the scan/fix/verify sequence, the token fallback — lives in
+# Nox-HQ/.github so a version bump happens once for every repository instead of
+# 21 times.
+#
+# Action-pin remediation additionally needs a NOX_TOKEN secret: the default
+# GITHUB_TOKEN cannot push changes under .github/workflows, and that scope is
+# not grantable through `permissions:`. Without it this still remediates
+# dependencies in full.
+on:
+  schedule:
+    # Weekly Mon 03:00 UTC.
+    - cron: '0 3 * * 1'
+  workflow_dispatch: # nox:ignore IAC-308,IAC-155 -- remediation is run on demand as well as on schedule; it opens a PR, which is where review happens
+    inputs:
+      include-major:
+        description: 'Apply major-version bumps too (off by default; review manually).'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # nox:ignore IAC-314 -- opens the remediation PR
+  pull-requests: write
+
+jobs:
+  remediate:
+    uses: Nox-HQ/.github/.github/workflows/nox-remediate.yml@main
+    secrets: inherit
+    with:
+      include-major: ${{ inputs.include-major || false }}
+      # nox's own suite is the gate on its own dependency upgrades.
+      verify-cmd: 'go test ./... -count=1'
+      # nox updates its own dependencies with a nox that can do it safely.
+      # The org default (1.28.0) predates what that takes: refusing an upgrade
+      # target with a known advisory (it would move grpc 1.83.2 -> 1.84.0, the
+      # bump Dependabot shipped in #699), keeping package.json intact on npm
+      # upgrades, reading fix.outdated.directories/hold from .nox.yaml, and
+      # refreshing base images and composite actions. Bump both lines together;
+      # the sha256 is of nox_<version>_linux_amd64.tar.gz, checked on download.
+      # The Action pins in README.md, MARKETPLACE.md, docs/ and examples/ move
+      # in the same change, to that release's commit: cli/docs_pins_test.go
+      # fails until they name this version.
+      nox-version: '1.70.0'
+      nox-sha256: '5ab377a72bbdf0da4ee4eeb068e3b516357e3e363db2491534e14aea72c8135e'
+      outdated-fixes: true
